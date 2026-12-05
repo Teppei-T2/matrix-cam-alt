@@ -154,6 +154,7 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
     <div class="sl"><label for="sCell">文字の大きさ</label><output id="oCell" class="mono"></output><input type="range" id="sCell" min="7" max="24" step="1"></div>
     <div class="sl"><label for="sEdge">輪郭の強さ</label><output id="oEdge" class="mono"></output><input type="range" id="sEdge" min="0" max="3" step="0.1"></div>
     <div class="sl"><label for="sBright">映像の明るさ</label><output id="oBright" class="mono"></output><input type="range" id="sBright" min="0" max="1.6" step="0.1"></div>
+    <label class="chk"><input type="checkbox" id="cMic" checked> ビデオ撮影時にマイク音声を録音</label>
     <label class="chk"><input type="checkbox" id="cGlow"> 輪郭線を光らせる</label>
     <div class="two" style="margin-top:12px"><button class="btn ghost" id="bReset">初期値に戻す</button><button class="btn" data-close>閉じる</button></div>
   </div>
@@ -181,7 +182,7 @@ const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,alpha
 let DL=null;
 try{ if(window.claude&&window.claude.use) window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{}); }catch(e){}
 
-const DEF={cell:9,edge:1.2,bright:1.0,glow:true,render:"vision",chars:"binary",custom:"01+-*/",depth:.65,smooth:.55,bloom:.45};
+const DEF={cell:9,edge:1.2,bright:1.0,glow:true,render:"vision",chars:"binary",custom:"01+-*/",depth:.65,smooth:.55,bloom:.45,mic:true};
 let S=Object.assign({},DEF);
 try{const v=JSON.parse(localStorage.getItem('mcamVisionV2')||'null');if(v)Object.assign(S,v)}catch(e){}
 const store=()=>{try{localStorage.setItem('mcamVisionV2',JSON.stringify(S))}catch(e){}};
@@ -422,8 +423,8 @@ $('bStart').onclick=async()=>{
  }
 };
 $('bImport').onclick=()=>{if(!gl)return;$('start').hidden=true;$('fallback').hidden=false;$('fallback').querySelector('p').textContent='写真・動画を選択してコードに変換します。'};
-const pickPhoto=()=>{$('pickSheet').hidden=true;$('fPhoto').click()};
-const pickVideo=()=>{$('pickSheet').hidden=true;$('fVideo').click()};
+const pickPhoto=()=>{if(rec||recStarting)return;$('pickSheet').hidden=true;$('fPhoto').click()};
+const pickVideo=()=>{if(rec||recStarting)return;$('pickSheet').hidden=true;$('fVideo').click()};
 $('bPhotoFile').onclick=pickPhoto;$('bPhotoFile2').onclick=pickPhoto;
 $('bVideoFile').onclick=pickVideo;$('bVideoFile2').onclick=pickVideo;
 $('bPick').onclick=()=>{$('pickSheet').hidden=false};
@@ -447,38 +448,73 @@ $('fVideo').onchange=async e=>{
  catch(err){toast('この動画は再生できませんでした')}
  e.target.value='';
 };
-$('bFlip').onclick=async()=>{facing=facing==='environment'?'user':'environment';try{await startCam()}catch(e){toast('カメラを切り替えられませんでした')}};
+$('bFlip').onclick=async()=>{if(rec||recStarting)return;facing=facing==='environment'?'user':'environment';try{await startCam()}catch(e){toast('カメラを切り替えられませんでした')}};
 
 /* ---------- modes / capture ---------- */
-function setMode(m){if(rec)return;mode=m;$('mPhoto').setAttribute('aria-pressed',m==='photo');$('mVideo').setAttribute('aria-pressed',m==='video');$('shut').classList.toggle('video',m==='video')}
+function setMode(m){if(rec||recStarting)return;mode=m;$('mPhoto').setAttribute('aria-pressed',m==='photo');$('mVideo').setAttribute('aria-pressed',m==='video');$('shut').classList.toggle('video',m==='video')}
 $('mPhoto').onclick=()=>setMode('photo');$('mVideo').onclick=()=>setMode('video');
-let last=null,rec=null,chunks=[],recT0=0,recTick=null;
+let last=null,rec=null,chunks=[],recT0=0,recTick=null,recStarting=false;
 const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())};
 $('shut').onclick=()=>{
+ if(recStarting)return;
  if(mode==='photo'){
   cv.toBlob(b=>{if(!b){toast('撮影できませんでした');return}setLast(b,'photo','matrix-'+stamp()+'.jpg');showPreview()},'image/jpeg',.92);
   flash();
  }else{rec?stopRec():startRec()}
 };
 function flash(){cv.animate&&cv.animate([{filter:'brightness(2.2)'},{filter:'brightness(1)'}],{duration:220})}
-function pickType(){const c=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'];if(!window.MediaRecorder)return null;for(const t of c){try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}}return ''}
-function startRec(){
- const type=pickType();
- if(type===null||!cv.captureStream){toast('このブラウザでは録画できません');return}
- let st;try{st=cv.captureStream(30)}catch(e){toast('録画を始められませんでした');return}
- try{rec=new MediaRecorder(st,type?{mimeType:type,videoBitsPerSecond:8000000}:{})}catch(e){try{rec=new MediaRecorder(st)}catch(e2){toast('録画を始められませんでした');return}}
- chunks=[];
- rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
- rec.onstop=()=>{
-  const mt=(rec&&rec.mimeType)||type||'video/mp4';const ext=mt.indexOf('webm')>=0?'webm':'mp4';
-  const b=new Blob(chunks,{type:mt.split(';')[0]});rec=null;
-  $('shut').classList.remove('rec');$('timer').hidden=true;clearInterval(recTick);
-  if(!b.size){toast('録画データが空でした');return}
-  setLast(b,'video','matrix-'+stamp()+'.'+ext);showPreview();
+function pickTypes(audio){
+ const c=audio?['video/mp4;codecs="avc1,mp4a.40.2"','video/mp4','video/webm;codecs="vp8,opus"','video/webm']:['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'];
+ return c.filter(t=>{try{return MediaRecorder.isTypeSupported(t)}catch(e){return false}}).concat('');
+}
+async function startRec(){
+ if(recStarting||rec)return;
+ if(!window.MediaRecorder||!cv.captureStream){toast('このブラウザでは録画できません');return}
+ recStarting=true;
+ $('shut').disabled=true;
+ let st=null,mic=null,active=null,failed=false;
+ const cleanup=()=>{
+  if(st)st.getTracks().forEach(t=>t.stop());
+  if(mic)mic.getTracks().forEach(t=>t.stop());
  };
- rec.start(1000);recT0=Date.now();
- $('shut').classList.add('rec');$('timer').hidden=false;$('timer').textContent='00:00';
- recTick=setInterval(()=>{const s=Math.floor((Date.now()-recT0)/1000);$('timer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(s>=180)stopRec()},250);
+ try{
+  if(live&&S.mic){
+   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Error('microphone');
+   try{mic=await navigator.mediaDevices.getUserMedia({audio:true,video:false})}catch(e){throw Error('microphone')}
+   if(!mic.getAudioTracks().some(t=>t.readyState==='live'))throw Error('microphone');
+  }
+  st=cv.captureStream(30);
+  if(mic)mic.getAudioTracks().forEach(t=>st.addTrack(t));
+  let type='';
+  for(const candidate of pickTypes(st.getAudioTracks().length>0)){
+   try{
+    const opts={videoBitsPerSecond:8000000};
+    if(candidate)opts.mimeType=candidate;
+    if(mic)opts.audioBitsPerSecond=128000;
+    active=new MediaRecorder(st,opts);type=candidate;break;
+   }catch(e){}
+  }
+  if(!active)throw Error('recorder');
+  rec=active;chunks=[];
+  active.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
+  active.onerror=()=>{failed=true;toast('録画エラーが発生しました');if(active.state!=='inactive'){try{active.stop()}catch(e){cleanup()}}else cleanup()};
+  active.onstop=()=>{
+   const mt=active.mimeType||type||'video/mp4';const ext=mt.indexOf('webm')>=0?'webm':'mp4';
+   const blob=new Blob(chunks,{type:mt.split(';')[0]});
+   cleanup();rec=null;chunks=[];
+   $('shut').classList.remove('rec');$('timer').hidden=true;clearInterval(recTick);
+   if(failed)return;
+   if(!blob.size){toast('録画データが空でした');return}
+   setLast(blob,'video','matrix-'+stamp()+'.'+ext);showPreview();
+  };
+  active.start(1000);recT0=Date.now();
+  $('shut').classList.add('rec');$('timer').hidden=false;$('timer').textContent='00:00';
+  recTick=setInterval(()=>{const seconds=Math.floor((Date.now()-recT0)/1000);$('timer').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');if(seconds>=180)stopRec()},250);
+  if(mic)toast('マイク音声付きで録画中');
+ }catch(e){
+  cleanup();rec=null;
+  toast(e.message==='microphone'?'マイクを許可してください。無音で撮影する場合は設定でマイクをOFFにできます。':'録画を始められませんでした',4500);
+ }finally{recStarting=false;$('shut').disabled=false}
 }
 function stopRec(){if(rec&&rec.state!=='inactive')rec.stop()}
 
@@ -493,7 +529,7 @@ function setLast(blob,kind,name){
 function showPreview(){
  if(!last)return;const box=$('prevBox');box.textContent='';
  const el=document.createElement(last.kind==='photo'?'img':'video');el.src=last.url;
- if(last.kind==='video'){el.controls=true;el.playsInline=true;el.setAttribute('playsinline','');el.muted=true;el.loop=true;el.play&&el.play().catch(()=>{})}
+ if(last.kind==='video'){el.controls=true;el.playsInline=true;el.setAttribute('playsinline','');el.muted=false;el.loop=false}
  box.appendChild(el);$('prevTitle').textContent=last.kind==='photo'?'写真を撮りました':'ビデオを録画しました';
  $('prevSheet').hidden=false;
 }
@@ -513,8 +549,9 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{b.closest('.
 $('bSet').onclick=()=>{$('setSheet').hidden=!$('setSheet').hidden};
 const fmt={cell:v=>v+'px',edge:v=>(+v).toFixed(1),bright:v=>(+v).toFixed(1),depth:v=>(+v).toFixed(2),smooth:v=>(+v).toFixed(2),bloom:v=>(+v).toFixed(2)};
 const bind=[['sCell','oCell','cell'],['sEdge','oEdge','edge'],['sBright','oBright','bright'],['sDepth','oDepth','depth'],['sSmooth','oSmooth','smooth'],['sBloom','oBloom','bloom']];
-function syncUI(){bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom'}
+function syncUI(){bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cMic').checked=!!S.mic;$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom'}
 bind.forEach(([s,o,k])=>$(s).addEventListener('input',e=>{S[k]=+e.target.value;$(o).textContent=fmt[k](S[k]);$('sPreset').value='';store()}));
+$('cMic').onchange=e=>{S.mic=e.target.checked;store()};
 $('cGlow').onchange=e=>{S.glow=e.target.checked;store()};
 $('sPreset').onchange=e=>{
  const presets={portrait:{cell:8,edge:1.35,bright:1.05,depth:.45,smooth:.65,bloom:.36},space:{cell:7,edge:.9,bright:.95,depth:.72,smooth:.45,bloom:.32},cinema:{cell:9,edge:1.0,bright:.82,depth:.92,smooth:.6,bloom:.62}};

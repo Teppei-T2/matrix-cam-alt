@@ -1,5 +1,5 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>マトリックス・カメラ V2.4 — PHOSPHOR MATRIX</title>
+<title>マトリックス・カメラ V2.4.1 — PHOSPHOR MATRIX</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -118,7 +118,7 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
 <canvas id="cv"></canvas>
 
 <div class="top">
-  <span class="brand mono">MATRIX&nbsp;CAM / V2.4</span>
+  <span class="brand mono">MATRIX&nbsp;CAM / V2.4.1</span>
   <div class="topActions"><button class="ico" id="bRaw" aria-label="押している間だけ原画を表示" aria-pressed="false" hidden>原画</button><button class="ico" id="bSet" aria-label="設定" aria-expanded="false" aria-controls="setSheet"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
 </div>
 <div class="timer mono" id="timer" hidden>00:00</div>
@@ -188,6 +188,8 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
     <div class="sl"><label for="sCell">文字の大きさ</label><output id="oCell" class="mono"></output><input type="range" id="sCell" min="4" max="24" step="1"></div>
     <div class="sl"><label for="sEdge">輪郭の強さ</label><output id="oEdge" class="mono"></output><input type="range" id="sEdge" min="0" max="3" step="0.1"></div>
     <div class="sl"><label for="sBright">映像の明るさ</label><output id="oBright" class="mono"></output><input type="range" id="sBright" min="0" max="1.6" step="0.1"></div>
+    <div class="sl"><label for="sRecordQuality">動画保存品質</label><select id="sRecordQuality"><option value="high">高精細（文字優先）</option><option value="standard">標準（容量優先）</option></select></div>
+    <div class="note" style="margin:0 0 8px">高精細は画面の文字数を維持して高解像度で再描画・録画します。端末により実際の画質は異なります。</div>
     <label class="chk"><input type="checkbox" id="cMic" checked> ビデオ撮影時にマイク音声を録音</label>
     <label class="chk"><input type="checkbox" id="cGlow"> 輪郭線を光らせる</label>
     <div class="two" style="margin-top:12px"><button class="btn ghost" id="bReset">初期値に戻す</button><button class="btn" data-close>閉じる</button></div>
@@ -198,7 +200,7 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
 <div class="sheet" id="prevSheet" hidden>
   <div class="in prev">
     <h2 id="prevTitle">撮影しました</h2>
-    <div id="prevBox"></div>
+    <div id="prevBox"></div><div id="prevInfo" class="note mono" style="margin-top:0" hidden></div>
     <div class="two"><button class="btn" id="bSave">保存する</button><button class="btn ghost" data-close>閉じる</button></div>
     <div class="note" style="margin-top:0">iPhoneでは、開いたメニューで「画像を保存」または「ビデオを保存」を選ぶと写真アプリに入ります。</div>
   </div>
@@ -217,7 +219,7 @@ const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,alpha
 let DL=null;
 try{ if(window.claude&&window.claude.use) window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{}); }catch(e){}
 
-const DEF={cell:7,edge:1.35,bright:1.05,glow:true,render:"hybrid",fit:"contain",chars:"binary",custom:"01+-*/",depth:.62,smooth:.32,bloom:.58,mic:true,detailRevision:1,structureRevision:1,hybridRevision:1};
+const DEF={cell:7,edge:1.35,bright:1.05,glow:true,render:"hybrid",fit:"contain",chars:"binary",custom:"01+-*/",depth:.62,smooth:.32,bloom:.58,mic:true,recordQuality:"high",detailRevision:1,structureRevision:1,hybridRevision:1};
 let S=Object.assign({},DEF);
 try{const v=JSON.parse(localStorage.getItem('mcamVisionV2')||'null');if(v){Object.assign(S,v);if(!v.detailRevision&&v.render==='vision'){S.render='detail';S.cell=Math.min(5,Number(v.cell)||5);S.depth=Math.min(.5,Number(v.depth)||.45);S.smooth=Math.min(.45,Number(v.smooth)||.4)}S.detailRevision=1;if(!v.structureRevision&&S.render!=="legacy"){Object.assign(S,{render:"structure",cell:4,edge:1.15,bright:1.1,depth:.24,smooth:.25,bloom:.20,fit:"contain"})}S.structureRevision=1;if(!v.hybridRevision&&S.render!=="legacy"){Object.assign(S,{render:"hybrid",cell:7,edge:1.35,bright:1.05,depth:.62,smooth:.32,bloom:.58,glow:true})}S.hybridRevision=1}}catch(e){}
 const store=()=>{try{localStorage.setItem('mcamVisionV2',JSON.stringify(S))}catch(e){}};
@@ -540,13 +542,33 @@ async function startCam(){
 }
 
 /* ---------- render ---------- */
-let W=0,H=0,dpr=1;
-function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=Math.round(innerWidth*dpr);H=Math.round(innerHeight*dpr);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}}
-addEventListener('resize',resize);resize();
+let W=0,H=0,dpr=1,recordGeometry=null;
+function captureGeometry(quality){
+ const width=Math.max(1,innerWidth),height=Math.max(1,innerHeight),short=Math.min(width,height),long=Math.max(width,height);
+ const normal=Math.min(window.devicePixelRatio||1,2);
+ const maxTexture=gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):4096;
+ const maxRender=gl?gl.getParameter(gl.MAX_RENDERBUFFER_SIZE):4096;
+ const limit=Math.min(2560,maxTexture,maxRender);
+ const scale=quality==='high'?Math.min(limit/long,Math.max(normal,3,1080/short)):normal;
+ return {width:Math.max(2,Math.round(width*scale/2)*2),height:Math.max(2,Math.round(height*scale/2)*2),scale,aspect:width/height};
+}
+function resize(){
+ const g=recordGeometry;
+ dpr=g?g.scale:Math.min(window.devicePixelRatio||1,2);
+ W=g?g.width:Math.round(innerWidth*dpr);
+ H=g?g.height:Math.round(innerHeight*dpr);
+ if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;featureReset=true}
+}
+addEventListener('resize',()=>{
+ if(recordGeometry&&rec&&Math.abs(Math.log((innerWidth/Math.max(1,innerHeight))/recordGeometry.aspect))>.45){
+  stopRec();toast('画面の向きが変わったため録画を保存します');
+ }
+ resize();
+});resize();
 let rawHeld=false,rawRendered=false;
 const t0=performance.now();
-function frame(){
- requestAnimationFrame(frame);
+function frame(){requestAnimationFrame(frame);drawFrame()}
+function drawFrame(){
  if(!gl)return;
  resize();gl.viewport(0,0,W,H);
  uploadSrc();
@@ -625,10 +647,11 @@ async function startRec(){
  if(!window.MediaRecorder||!cv.captureStream){toast('このブラウザでは録画できません');return}
  recStarting=true;
  $('shut').disabled=true;
- let st=null,mic=null,active=null,failed=false;
+ let st=null,mic=null,active=null,failed=false,bytes=0,limited=false;
  const cleanup=()=>{
   if(st)st.getTracks().forEach(t=>t.stop());
   if(mic)mic.getTracks().forEach(t=>t.stop());
+  recordGeometry=null;resize();
  };
  try{
   if(live&&S.mic){
@@ -636,12 +659,18 @@ async function startRec(){
    try{mic=await navigator.mediaDevices.getUserMedia({audio:true,video:false})}catch(e){throw Error('microphone')}
    if(!mic.getAudioTracks().some(t=>t.readyState==='live'))throw Error('microphone');
   }
-  st=cv.captureStream(30);
+  const high=S.recordQuality!=='standard';
+  recordGeometry=captureGeometry(high?'high':'standard');
+  resize();drawFrame();
+  // Keep the original composition and glyph count: rasterize at a larger pixel scale.
+  const fps=high?24:30;
+  const target=high?Math.min(36000000,Math.max(24000000,Math.round(W*H*fps*.42))):8000000;
+  st=cv.captureStream(fps);
   if(mic)mic.getAudioTracks().forEach(t=>st.addTrack(t));
   let type='';
   for(const candidate of pickTypes(st.getAudioTracks().length>0)){
    try{
-    const opts={videoBitsPerSecond:8000000};
+    const opts={videoBitsPerSecond:target};
     if(candidate)opts.mimeType=candidate;
     if(mic)opts.audioBitsPerSecond=128000;
     active=new MediaRecorder(st,opts);type=candidate;break;
@@ -649,7 +678,11 @@ async function startRec(){
   }
   if(!active)throw Error('recorder');
   rec=active;chunks=[];
-  active.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data)};
+  active.ondataavailable=ev=>{
+   if(ev.data&&ev.data.size){chunks.push(ev.data);bytes+=ev.data.size}
+   // A long high-bitrate recording must not exhaust mobile browser memory.
+   if(bytes>=220*1024*1024&&!limited&&active.state==='recording'){limited=true;toast('容量上限に達したため録画を保存します');stopRec()}
+  };
   active.onerror=()=>{failed=true;toast('録画エラーが発生しました');if(active.state!=='inactive'){try{active.stop()}catch(e){cleanup()}}else cleanup()};
   active.onstop=()=>{
    const mt=active.mimeType||type||'video/mp4';const ext=mt.indexOf('webm')>=0?'webm':'mp4';
@@ -663,7 +696,7 @@ async function startRec(){
   active.start(1000);recT0=Date.now();
   $('shut').classList.add('rec');$('timer').hidden=false;$('timer').textContent='00:00';
   recTick=setInterval(()=>{const seconds=Math.floor((Date.now()-recT0)/1000);$('timer').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');if(seconds>=180)stopRec()},250);
-  if(mic)toast('マイク音声付きで録画中');
+  toast((high?'高精細 ':'標準 ')+W+'×'+H+' / '+fps+'fps'+(mic?'・音声付き':'')+'（要求値）',3200);
  }catch(e){
   cleanup();rec=null;
   toast(e.message==='microphone'?'マイクを許可してください。無音で撮影する場合は設定でマイクをOFFにできます。':'録画を始められませんでした',4500);
@@ -682,7 +715,7 @@ function setLast(blob,kind,name){
 function showPreview(){
  if(!last)return;const box=$('prevBox');box.textContent='';
  const el=document.createElement(last.kind==='photo'?'img':'video');el.src=last.url;
- if(last.kind==='video'){el.controls=true;el.playsInline=true;el.setAttribute('playsinline','');el.muted=false;el.loop=false}
+ if(last.kind==='video'){el.controls=true;el.playsInline=true;el.setAttribute('playsinline','');el.muted=false;el.loop=false;const info=$('prevInfo');const current=last;info.hidden=false;info.textContent=(current.blob.size/1e6).toFixed(1)+' MB';el.addEventListener('loadedmetadata',()=>{if(last!==current||!el.isConnected)return;const rate=Number.isFinite(el.duration)&&el.duration>0?' / '+(current.blob.size*8/el.duration/1e6).toFixed(1)+' Mbps（全体）':'';info.textContent=el.videoWidth+'×'+el.videoHeight+' / '+(current.blob.size/1e6).toFixed(1)+' MB'+rate})}else $('prevInfo').hidden=true;
  box.appendChild(el);$('prevTitle').textContent=last.kind==='photo'?'写真を撮りました':'ビデオを録画しました';
  $('prevSheet').hidden=false;
 }
@@ -720,8 +753,9 @@ function syncQuick(){
 }
 $('qParam').onchange=syncQuick;
 $('qRange').oninput=e=>{const k=$('qParam').value;S[k]=+e.target.value;const row=bind.find(a=>a[2]===k);$(row[0]).value=S[k];$(row[1]).textContent=fmt[k](S[k]);$('sPreset').value='';syncQuick();store()};
-function syncUI(){bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cMic').checked=!!S.mic;$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sFit').value=S.fit;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom';syncQuick()}
+function syncUI(){$('sRecordQuality').value=S.recordQuality;bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cMic').checked=!!S.mic;$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sFit').value=S.fit;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom';syncQuick()}
 bind.forEach(([s,o,k])=>$(s).addEventListener('input',e=>{S[k]=+e.target.value;$(o).textContent=fmt[k](S[k]);$('sPreset').value='';syncQuick();store()}));
+$('sRecordQuality').onchange=e=>{S.recordQuality=e.target.value;store()};
 $('cMic').onchange=e=>{S.mic=e.target.checked;store()};
 $('cGlow').onchange=e=>{S.glow=e.target.checked;store()};
 $('sPreset').onchange=e=>{

@@ -1,8 +1,9 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>マトリックス・カメラ V2 — CODE VISION</title>
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="マトリクス別案">
+<meta name="apple-mobile-web-app-title" content="Matrix V2">
 
 <link rel="apple-touch-icon" href="../icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
@@ -143,6 +144,7 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
 <div class="sheet" id="setSheet" hidden>
   <div class="in">
     <h2>CODE VISION / 見え方の調整</h2>
+    <div class="sl"><label for="sPreset">表現プリセット</label><select id="sPreset"><option value="">手動設定</option><option value="portrait">人物・生物</option><option value="space">建築・空間</option><option value="cinema">深い暗部・映画調</option></select></div>
     <div class="sl"><label for="sRender">描画</label><select id="sRender"><option value="vision">V2 / コード空間</option><option value="legacy">旧版 / Legacy</option></select></div>
     <div class="sl"><label for="sChars">文字セット</label><select id="sChars"><option value="binary">01 のみ</option><option value="symbols">01 + 記号</option><option value="matrix">カタカナ・数字・記号</option><option value="custom">カスタム</option></select></div>
     <div class="sl" id="customRow" hidden><label for="sCustom">使用する文字（最大64）</label><input id="sCustom" type="text" maxlength="128" value="01+-*/"></div>
@@ -230,7 +232,8 @@ vec3 vision(vec2 p){
  float structure=smoothstep(.035,.28,edge)*min(uEdge,2.);
  float mass=clamp(light*.86+structure*.34+contrast*.20,0.,1.);
  float density=smoothstep(.015,.46,mass);
- float occupancy=step(h(cell+vec2(19.,71.)),density);
+ float threshold=mix(h(cell+vec2(19.,71.)),h(vec2(cell.x,floor(cell.y/4.))+vec2(73.,7.)),.55);
+ float occupancy=smoothstep(threshold-.12,threshold+.12,density);
  float phase=floor(uTime*mix(.65,2.0,col)+h(cell)*3.);
  float gi=floor(h(cell+vec2(phase*.137,phase*.371))*64.);
  float ink=glyph(gi,f);
@@ -335,13 +338,14 @@ function featurePass(cell,sx,sy){
  gl.uniform2f(U.uGrid,w,h);return true;
 }
 if(gl){
- prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+ prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
  const buf=quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
  al=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
  ['uVid','uAtlas','uRes','uMap','uCell','uTime','uEdge','uBright','uGlow','uMirror','uHas','uFeature','uGrid','uVision','uDepth','uBloom'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
  const mk=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(w=>gl.texParameteri(gl.TEXTURE_2D,w,gl.CLAMP_TO_EDGE));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);return t};
  texV=mk();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0]));
  texA=mk();
+ gl.activeTexture(gl.TEXTURE2);const blank=mk();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));gl.activeTexture(gl.TEXTURE0);
  gl.uniform1i(U.uVid,0);gl.uniform1i(U.uAtlas,1);gl.uniform1i(U.uFeature,2);
  try{
   featureProg=gl.createProgram();gl.attachShader(featureProg,sh(gl.VERTEX_SHADER,VS));gl.attachShader(featureProg,sh(gl.FRAGMENT_SHADER,FEATURE_FS));gl.linkProgram(featureProg);
@@ -510,12 +514,17 @@ $('bSet').onclick=()=>{$('setSheet').hidden=!$('setSheet').hidden};
 const fmt={cell:v=>v+'px',edge:v=>(+v).toFixed(1),bright:v=>(+v).toFixed(1),depth:v=>(+v).toFixed(2),smooth:v=>(+v).toFixed(2),bloom:v=>(+v).toFixed(2)};
 const bind=[['sCell','oCell','cell'],['sEdge','oEdge','edge'],['sBright','oBright','bright'],['sDepth','oDepth','depth'],['sSmooth','oSmooth','smooth'],['sBloom','oBloom','bloom']];
 function syncUI(){bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom'}
-bind.forEach(([s,o,k])=>$(s).addEventListener('input',e=>{S[k]=+e.target.value;$(o).textContent=fmt[k](S[k]);store()}));
+bind.forEach(([s,o,k])=>$(s).addEventListener('input',e=>{S[k]=+e.target.value;$(o).textContent=fmt[k](S[k]);$('sPreset').value='';store()}));
 $('cGlow').onchange=e=>{S.glow=e.target.checked;store()};
+$('sPreset').onchange=e=>{
+ const presets={portrait:{cell:8,edge:1.35,bright:1.05,depth:.45,smooth:.65,bloom:.36},space:{cell:7,edge:.9,bright:.95,depth:.72,smooth:.45,bloom:.32},cinema:{cell:9,edge:1.0,bright:.82,depth:.92,smooth:.6,bloom:.62}};
+ const p=presets[e.target.value];if(!p)return;
+ Object.assign(S,p,{render:'vision',glow:true});featureReset=true;store();syncUI();
+};
 $('sRender').onchange=e=>{S.render=e.target.value;featureReset=true;store();if(S.render==='vision'&&!featureOK)toast('V2描画非対応：旧描画を使用します')};
 $('sChars').onchange=e=>{S.chars=e.target.value;$('customRow').hidden=S.chars!=='custom';buildAtlas();store()};
 $('sCustom').oninput=e=>{S.custom=e.target.value;buildAtlas();store()};
-$('bReset').onclick=()=>{S=Object.assign({},DEF);store();syncUI();buildAtlas();featureReset=true};
+$('bReset').onclick=()=>{S=Object.assign({},DEF);$('sPreset').value='';store();syncUI();buildAtlas();featureReset=true};
 syncUI();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&isVideo&&video.paused)video.play().catch(()=>{})});
 }

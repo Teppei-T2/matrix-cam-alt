@@ -92,7 +92,9 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
 #setSheet{top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;left:auto;right:max(10px,env(safe-area-inset-right,0px));width:min(250px,calc(100vw - 20px));max-height:min(46vh,calc(100% - 230px));padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(0,12,4,.65);-webkit-backdrop-filter:none;backdrop-filter:none;z-index:4;overscroll-behavior:contain}
 #hudHead{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px}
 #hudHead h2{font-size:13px;margin:0;letter-spacing:.03em}
-#hudHead button{font-size:13px;min-width:44px;min-height:36px;color:var(--g2)}
+#hudHead button{font-size:12px;min-width:36px;min-height:36px;color:var(--g2)}
+#setSheet.swapSide{left:max(10px,env(safe-area-inset-left,0px));right:auto}
+#bHudSide{border:1px solid var(--line);border-radius:8px}
 #setSheet .sl{margin-bottom:8px;gap:2px 6px}
 #setSheet .sl label,#setSheet .sl output{font-size:12px}
 #setSheet select,#setSheet input[type=text]{font-size:16px;padding:5px 6px;width:100%;grid-column:1/-1}
@@ -107,7 +109,8 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
 #prevSheet,#pickSheet{z-index:6}
 .toast{z-index:8}
 @media(orientation:landscape) and (max-height:540px){
- #setSheet{left:max(10px,env(safe-area-inset-left,0px));right:auto;top:calc(env(safe-area-inset-top,0px) + 58px);width:min(225px,34vw);max-height:calc(100% - 76px - env(safe-area-inset-bottom,0px))}
+ #setSheet,#setSheet.swapSide{left:max(10px,env(safe-area-inset-left,0px));right:auto;top:calc(env(safe-area-inset-top,0px) + 58px);width:min(225px,34vw);max-height:calc(100% - 76px - env(safe-area-inset-bottom,0px))}
+ #setSheet.swapSide{left:auto;right:calc(max(10px,env(safe-area-inset-right,0px)) + 150px)}
 }
 </style>
 
@@ -167,7 +170,7 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
 
 <div class="sheet" id="setSheet" hidden>
   <div class="in">
-    <div id="hudHead"><h2>LIVE / 調整</h2><button data-close aria-label="設定を閉じる">閉じる ×</button></div>
+    <div id="hudHead"><h2>LIVE / 調整</h2><button id="bHudSide" aria-label="設定パネルの左右位置を切り替える">左右</button><button data-close aria-label="設定を閉じる">閉じる ×</button></div>
     <div class="sl"><label for="sPreset">表現プリセット</label><select id="sPreset"><option value="">手動設定</option><option value="hybrid">Hybrid / 光とコード（推奨）</option><option value="legacyGlow">Legacy Glow / 旧版の光</option><option value="architecture">空間・建築・遠景</option><option value="distance">遠くの人物・細部</option><option value="portrait">人物・生物</option><option value="space">建築・空間</option><option value="cinema">深い暗部・映画調</option></select></div>
     <div id="hudQuick">
  <div class="sl"><label for="qParam">クイック調整</label><output id="qValue" class="mono"></output><select id="qParam"><option value="cell">文字サイズ</option><option value="bright">明るさ</option><option value="edge">輪郭</option><option value="bloom">光のにじみ</option><option value="depth">コードの流れ</option><option value="smooth">時間安定化</option></select><input type="range" id="qRange" aria-label="選択した項目を調整"></div>
@@ -698,6 +701,7 @@ $('bSave').onclick=async()=>{
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{b.closest('.sheet').hidden=true;const v=$('prevBox').querySelector('video');if(v)v.pause()});
 function setHud(open){$('setSheet').hidden=!open;$('bSet').setAttribute('aria-expanded',String(open));if(!open){$('hudDetails').hidden=true;$('hudMore').setAttribute('aria-expanded','false');$('hudMore').textContent='詳細設定 ＋'}}
  $('bSet').onclick=()=>setHud($('setSheet').hidden);
+ $('bHudSide').onclick=()=>$('setSheet').classList.toggle('swapSide');
  $('setSheet').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>setHud(false));
  $('hudMore').onclick=()=>{const open=$('hudDetails').hidden;$('hudDetails').hidden=!open;$('hudMore').setAttribute('aria-expanded',String(open));$('hudMore').textContent=open?'詳細設定 −':'詳細設定 ＋'};
  function raw(on){rawHeld=!!on&&!!src&&!rec&&!recStarting;$('bRaw').setAttribute('aria-pressed',String(rawHeld))}

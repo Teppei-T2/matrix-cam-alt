@@ -1,6 +1,11 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>マトリックス・カメラ 別案</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="マトリクス別案">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -62,6 +67,21 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 150px);transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);color:var(--g2);padding:10px 16px;border-radius:12px;font-size:14px;max-width:88vw;text-align:center}
 .hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+/* landscape phone: camera controls move to a column on the right, like the iPhone camera */
+@media (orientation:landscape) and (max-height:540px){
+ .bar{top:0;left:auto;right:0;bottom:0;display:flex;flex-direction:row-reverse;align-items:center;gap:14px;padding:calc(env(safe-area-inset-top,0px) + 10px) max(14px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 10px) 14px;background:linear-gradient(90deg,#0000,#000d 45%)}
+ .row{display:flex;flex-direction:column-reverse;justify-content:space-between;align-items:center;height:100%;max-width:none;margin:0}
+ .row>:first-child,.row>:last-child{justify-self:auto}
+ .modes{flex-direction:column;gap:8px;margin:0}
+ .top{padding-right:calc(max(16px,env(safe-area-inset-right,0px)) + 150px)}
+ .toast{bottom:calc(env(safe-area-inset-bottom,0px) + 20px)}
+ .card h1{font-size:30px;margin-bottom:8px}
+ .card p{margin-bottom:14px;font-size:15px}
+ .note{margin-top:10px}
+ .sheet{max-height:94%;left:max(0px,calc(50% - 300px));right:max(0px,calc(50% - 300px))}
+ .prev img,.prev video{max-height:46vh}
+}
+html{-webkit-text-size-adjust:100%}
 </style>
 
 </head><body>
@@ -356,6 +376,7 @@ $('bSave').onclick=async()=>{
  try{const file=new File([blob],name,{type:blob.type});
   if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}
  }catch(e){if(e&&e.name==='AbortError')return}
+ if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){toast(last.kind==='photo'?'保存できませんでした。写真を長押しして「写真に追加」を選んでください':'保存できませんでした。もう一度「保存する」を押してください');return}
  const a=document.createElement('a');a.href=last.url;a.download=name;document.body.appendChild(a);a.click();a.remove();
 };
 
@@ -371,6 +392,7 @@ $('bReset').onclick=()=>{S=Object.assign({},DEF);store();syncUI()};
 syncUI();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&isVideo&&video.paused)video.play().catch(()=>{})});
 }
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 </script>
 
 </body></html>

@@ -1,5 +1,5 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>マトリックス・カメラ V2 — CODE VISION</title>
+<title>マトリックス・カメラ V2.3 — STRUCTURE VISION</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -91,7 +91,7 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
 <canvas id="cv"></canvas>
 
 <div class="top">
-  <span class="brand mono">MATRIX&nbsp;CAM / V2.2</span>
+  <span class="brand mono">MATRIX&nbsp;CAM / V2.3</span>
   <button class="ico" id="bSet" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </div>
 <div class="timer mono" id="timer" hidden>00:00</div>
@@ -144,8 +144,9 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
 <div class="sheet" id="setSheet" hidden>
   <div class="in">
     <h2>CODE VISION / 見え方の調整</h2>
-    <div class="sl"><label for="sPreset">表現プリセット</label><select id="sPreset"><option value="">手動設定</option><option value="distance">遠くの人物・細部</option><option value="portrait">人物・生物</option><option value="space">建築・空間</option><option value="cinema">深い暗部・映画調</option></select></div>
-    <div class="sl"><label for="sRender">描画</label><select id="sRender"><option value="detail">V2.2 / 遠景・輪郭保護</option><option value="vision">V2 / コード空間（従来）</option><option value="legacy">旧版 / Legacy</option></select></div>
+    <div class="sl"><label for="sPreset">表現プリセット</label><select id="sPreset"><option value="">手動設定</option><option value="architecture">空間・建築・遠景（推奨）</option><option value="distance">遠くの人物・細部</option><option value="portrait">人物・生物</option><option value="space">建築・空間</option><option value="cinema">深い暗部・映画調</option></select></div>
+    <div class="sl"><label for="sRender">描画</label><select id="sRender"><option value="structure">V2.3 / 空間・構造保持</option><option value="detail">V2.2 / 遠景・輪郭保護</option><option value="vision">V2 / コード空間（従来）</option><option value="legacy">旧版 / Legacy</option></select></div>
+    <div class="sl"><label for="sFit">撮影範囲</label><select id="sFit"><option value="contain">元映像の全体を表示</option><option value="cover">画面いっぱいに表示</option></select></div>
     <div class="sl"><label for="sChars">文字セット</label><select id="sChars"><option value="binary">01 のみ</option><option value="symbols">01 + 記号</option><option value="matrix">カタカナ・数字・記号</option><option value="custom">カスタム</option></select></div>
     <div class="sl" id="customRow" hidden><label for="sCustom">使用する文字（最大64）</label><input id="sCustom" type="text" maxlength="128" value="01+-*/"></div>
     <div class="sl"><label for="sDepth">コードの流れ・陰影</label><output id="oDepth" class="mono"></output><input type="range" id="sDepth" min="0" max="1" step="0.05"></div>
@@ -182,9 +183,9 @@ const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,alpha
 let DL=null;
 try{ if(window.claude&&window.claude.use) window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{}); }catch(e){}
 
-const DEF={cell:5,edge:1.2,bright:1.0,glow:true,render:"detail",chars:"binary",custom:"01+-*/",depth:.45,smooth:.40,bloom:.32,mic:true,detailRevision:1};
+const DEF={cell:4,edge:1.15,bright:1.1,glow:true,render:"structure",fit:"contain",chars:"binary",custom:"01+-*/",depth:.24,smooth:.25,bloom:.20,mic:true,detailRevision:1,structureRevision:1};
 let S=Object.assign({},DEF);
-try{const v=JSON.parse(localStorage.getItem('mcamVisionV2')||'null');if(v){Object.assign(S,v);if(!v.detailRevision&&v.render==='vision'){S.render='detail';S.cell=Math.min(5,Number(v.cell)||5);S.depth=Math.min(.5,Number(v.depth)||.45);S.smooth=Math.min(.45,Number(v.smooth)||.4)}S.detailRevision=1}}catch(e){}
+try{const v=JSON.parse(localStorage.getItem('mcamVisionV2')||'null');if(v){Object.assign(S,v);if(!v.detailRevision&&v.render==='vision'){S.render='detail';S.cell=Math.min(5,Number(v.cell)||5);S.depth=Math.min(.5,Number(v.depth)||.45);S.smooth=Math.min(.45,Number(v.smooth)||.4)}S.detailRevision=1;if(!v.structureRevision&&S.render!=="legacy"){Object.assign(S,{render:"structure",cell:4,edge:1.15,bright:1.1,depth:.24,smooth:.25,bloom:.20,fit:"contain"})}S.structureRevision=1}}catch(e){}
 const store=()=>{try{localStorage.setItem('mcamVisionV2',JSON.stringify(S))}catch(e){}};
 
 function toast(t,ms){const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,ms||2600)}
@@ -253,6 +254,19 @@ vec3 vision(vec2 p){
  float head=exp(-pos*1.4)*uDepth;
  float hot=clamp(structure*.40+head*.24+light*.20,0.,.83);
  if(uDetail>.5)hot=clamp(structure*.47+head*.08+light*.08,0.,.65);
+ if(uDetail>1.5){
+  // The feature tone already includes signed, locally adapted detail.
+  // Do not make dark lines bright on both sides or randomly erase cells.
+  float T=clamp(tone,0.,1.);
+  float E=smoothstep(.025,.32,edge)*clamp(uEdge,0.,2.);
+  float importance=clamp(max(E,contrast*.7),0.,1.);
+  float base=.86*pow(T,1.12);
+  float accent=.22*E*(.12+.88*T);
+  float flow=mix(1.,.84+.32*trail,uDepth*(1.-.78*importance));
+  float variation=mix(1.,.88+.24*h(vec2(cell.x,31.)),uDepth*(1.-importance));
+  I=clamp((base+accent)*flow*variation*uBright,0.,1.1);
+  hot=clamp(E*.25*T+smoothstep(.72,1.,T)*.27+head*.045,0.,.50);
+ }
  vec3 phosphor=mix(vec3(.018,.82,.13),vec3(.65,1.,.77),hot);
  float halo=(glyph(gi,f+vec2(.065,0.))+glyph(gi,f-vec2(.065,0.))+glyph(gi,f+vec2(0.,.045))+glyph(gi,f-vec2(0.,.045)))*.25;
  float bloom=uGlow*uBloom*halo*I*.48;
@@ -260,6 +274,8 @@ vec3 vision(vec2 p){
 }
 void main(){
  vec2 p=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);
+ vec2 frameUV=uMap.xy+(p/uRes)*uMap.zw;
+ if(any(lessThan(frameUV,vec2(0.)))||any(greaterThan(frameUV,vec2(1.)))){gl_FragColor=vec4(0.,0.,0.,1.);return;}
  if(uVision>.5){gl_FragColor=vec4(vision(p),1.);return;}
  vec2 cell=floor(p/uCell);vec2 cc=(cell+.5)*uCell;vec2 f=fract(p/uCell);
  float lum=uHas*(L(cc)*.5+L(cc+vec2(uCell*.3,0.))*.25+L(cc-vec2(uCell*.3,0.))*.25);
@@ -292,7 +308,9 @@ uniform sampler2D uVid,uPrev;
 uniform vec2 uRes,uGrid,uSize;
 uniform vec4 uMap;
 uniform float uMirror,uSmooth,uReset,uDetail;
-float L(vec2 p){vec2 q=uMap.xy+clamp(p/uRes,0.,1.)*uMap.zw;if(uMirror>.5)q.x=1.-q.x;return dot(texture2D(uVid,q).rgb,vec3(.2126,.7152,.0722));}
+vec3 C(vec2 p){vec2 q=uMap.xy+clamp(p/uRes,0.,1.)*uMap.zw;if(uMirror>.5)q.x=1.-q.x;return texture2D(uVid,clamp(q,0.,1.)).rgb;}
+float Y(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+float L(vec2 p){return Y(C(p));}
 void main(){
  vec2 p=gl_FragCoord.xy*uSize;
  vec2 d=uSize*.74;
@@ -306,7 +324,7 @@ void main(){
  float sigma=sqrt(max(0.,(a*a+b*b+c*c+f*f+g*g+h*h+i*i+j*j+2.*e*e)*.1-avg*avg));
  float tone=clamp((avg-.055)*1.12+(e-avg)*.46,0.,1.);
  vec3 cur=vec3(tone,edge,clamp(sigma*2.,0.,1.));
- if(uDetail>.5){
+ if(uDetail>.5&&uDetail<1.5){
   // Fine signed structure (within a cell) plus wider neighborhood contrast.
   vec2 k=uSize*.34;
   float l0=L(p-vec2(k.x,0.)),r0=L(p+vec2(k.x,0.));
@@ -322,10 +340,35 @@ void main(){
   edge=clamp(max(max(fine,edge*.60),peak*.70),0.,1.);
   cur=vec3(tone,edge,clamp(max(sigma*1.25,local*.8),0.,1.));
  }
+ if(uDetail>1.5){
+  // Three scales: pixel-scale detail, adjacent glyphs, wider local context.
+  vec2 k=uSize*.30;
+  vec3 center=C(p), left=C(p-vec2(k.x,0.)), right=C(p+vec2(k.x,0.));
+  vec3 top=C(p-vec2(0.,k.y)), bottom=C(p+vec2(0.,k.y));
+  float l0=Y(left),r0=Y(right),t0=Y(top),b0=Y(bottom);
+  float fineMean=(l0+r0+t0+b0+e*2.)/6.;
+  float fineGrad=length(vec2(r0-l0,b0-t0))*.5;
+  float chroma=max(length(right-left),length(bottom-top))*.38;
+  float narrow=min(min(l0,r0),min(t0,b0));
+  vec2 q=uSize*3.2;
+  float farMean=(L(p+vec2(q.x,0.))+L(p-vec2(q.x,0.))+L(p+vec2(0.,q.y))+L(p-vec2(0.,q.y)))*.25;
+  // Keep signed contrast: dark seams stay dark, bright rails stay bright.
+  float signedDetail=.62*(e-avg)+.42*(e-farMean);
+  float micro=e-fineMean;
+  // Local shadow recovery is bounded; avoids flooding a dark silhouette with green.
+  float lifted=pow(clamp(e,0.,1.),.69);
+  float gain=1.0+.55*(1.-smoothstep(.10,.60,farMean));
+  float thinDark=clamp((e-narrow)*.38,0.,.12);
+  float adjusted=clamp(lifted+gain*signedDetail+micro*.40-thinDark,0.,1.);
+  float strong=max(max(fineGrad,edge*.78),chroma);
+  float activity=max(sigma*1.5,abs(e-farMean));
+  cur=vec3(adjusted,clamp(strong,0.,1.),clamp(activity,0.,1.));
+ }
  vec3 old=texture2D(uPrev,gl_FragCoord.xy/uGrid).rgb;
  float change=length(cur-old);
  float retain=uSmooth*(1.-smoothstep(.045,.28,change))*(1.-uReset);
  if(uDetail>.5)retain=min(retain,.48)*(1.-smoothstep(.018,.12,change));
+ if(uDetail>1.5)retain=min(retain,.28)*(1.-smoothstep(.012,.085,change));
  gl_FragColor=vec4(mix(cur,old,retain),1.);
 }`;
 let prog,U={},texV,texA,featureProg,F={},featureTargets=[],featureW=0,featureH=0,featureIndex=0,featureReset=true,featureSource=null,featureMirror=false,featureOK=false,quad,al;
@@ -359,7 +402,7 @@ function featurePass(cell,sx,sy){
  gl.uniform1i(F.uVid,0);gl.uniform1i(F.uPrev,2);
  gl.uniform2f(F.uRes,W,H);gl.uniform2f(F.uGrid,w,h);gl.uniform2f(F.uSize,cw,ch);
  gl.uniform4f(F.uMap,(1-sx)/2,(1-sy)/2,sx,sy);gl.uniform1f(F.uMirror,mirror?1:0);
- gl.uniform1f(F.uDetail,S.render==="detail"?1:0);gl.uniform1f(F.uSmooth,S.smooth);gl.uniform1f(F.uReset,featureReset?1:0);
+ gl.uniform1f(F.uDetail,S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(F.uSmooth,S.smooth);gl.uniform1f(F.uReset,featureReset?1:0);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);featureIndex=next;featureReset=false;
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(prog);
  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
@@ -411,7 +454,7 @@ function uploadSrc(){
 async function startCam(){
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');
- stream=await Promise.race([navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}}),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),12000))]);
+ stream=await Promise.race([navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}}),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),12000))]);
  video.srcObject=stream;video.loop=false;await video.play();
  src=video;featureReset=true;isVideo=true;live=true;mirror=facing==='user';
 }
@@ -427,11 +470,11 @@ function frame(){
  resize();gl.viewport(0,0,W,H);
  uploadSrc();
  const ca=W/H,va=srcW/srcH;let sx=1,sy=1;
- if(va>ca)sx=ca/va;else sy=va/ca;
+ if(S.fit==="contain"){if(va>ca)sy=va/ca;else sx=ca/va}else{if(va>ca)sx=ca/va;else sy=va/ca;}
  const cell=Math.max(5,S.cell*dpr);
- const vision=(S.render==="vision"||S.render==="detail")&&!!src&&featurePass(cell,sx,sy);
+ const vision=(S.render==="vision"||S.render==="detail"||S.render==="structure")&&!!src&&featurePass(cell,sx,sy);
  if(!vision)featureReset=true;
- gl.uniform1f(U.uDetail,S.render==="detail"?1:0);gl.uniform1f(U.uVision,vision?1:0);gl.uniform1f(U.uDepth,S.depth);gl.uniform1f(U.uBloom,S.bloom);
+ gl.uniform1f(U.uDetail,S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(U.uVision,vision?1:0);gl.uniform1f(U.uDepth,S.depth);gl.uniform1f(U.uBloom,S.bloom);
  gl.uniform2f(U.uRes,W,H);gl.uniform4f(U.uMap,(1-sx)/2,(1-sy)/2,sx,sy);
  gl.uniform1f(U.uCell,Math.max(5,S.cell*dpr));gl.uniform1f(U.uTime,((performance.now()-t0)/1000)%3600);
  gl.uniform1f(U.uEdge,S.edge);gl.uniform1f(U.uBright,S.bright);gl.uniform1f(U.uGlow,S.glow?1:0);
@@ -577,15 +620,16 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{b.closest('.
 $('bSet').onclick=()=>{$('setSheet').hidden=!$('setSheet').hidden};
 const fmt={cell:v=>v+'px',edge:v=>(+v).toFixed(1),bright:v=>(+v).toFixed(1),depth:v=>(+v).toFixed(2),smooth:v=>(+v).toFixed(2),bloom:v=>(+v).toFixed(2)};
 const bind=[['sCell','oCell','cell'],['sEdge','oEdge','edge'],['sBright','oBright','bright'],['sDepth','oDepth','depth'],['sSmooth','oSmooth','smooth'],['sBloom','oBloom','bloom']];
-function syncUI(){bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cMic').checked=!!S.mic;$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom'}
+function syncUI(){bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cMic').checked=!!S.mic;$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sFit').value=S.fit;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom'}
 bind.forEach(([s,o,k])=>$(s).addEventListener('input',e=>{S[k]=+e.target.value;$(o).textContent=fmt[k](S[k]);$('sPreset').value='';store()}));
 $('cMic').onchange=e=>{S.mic=e.target.checked;store()};
 $('cGlow').onchange=e=>{S.glow=e.target.checked;store()};
 $('sPreset').onchange=e=>{
- const presets={distance:{cell:5,edge:1.45,bright:1.05,depth:.32,smooth:.32,bloom:.25},portrait:{cell:8,edge:1.35,bright:1.05,depth:.45,smooth:.65,bloom:.36},space:{cell:7,edge:.9,bright:.95,depth:.72,smooth:.45,bloom:.32},cinema:{cell:9,edge:1.0,bright:.82,depth:.92,smooth:.6,bloom:.62}};
+ const presets={architecture:{cell:4,edge:1.15,bright:1.1,depth:.24,smooth:.25,bloom:.20,fit:'contain'},distance:{cell:5,edge:1.45,bright:1.05,depth:.32,smooth:.32,bloom:.25},portrait:{cell:8,edge:1.35,bright:1.05,depth:.45,smooth:.65,bloom:.36},space:{cell:7,edge:.9,bright:.95,depth:.72,smooth:.45,bloom:.32},cinema:{cell:9,edge:1.0,bright:.82,depth:.92,smooth:.6,bloom:.62}};
  const p=presets[e.target.value];if(!p)return;
- Object.assign(S,p,{render:e.target.value==='distance'||e.target.value==='portrait'?'detail':'vision',glow:true});featureReset=true;store();syncUI();
+ Object.assign(S,p,{render:e.target.value==='architecture'?'structure':e.target.value==='distance'||e.target.value==='portrait'?'detail':'vision',glow:true});featureReset=true;store();syncUI();
 };
+$('sFit').onchange=e=>{S.fit=e.target.value;featureReset=true;store()};
 $('sRender').onchange=e=>{S.render=e.target.value;featureReset=true;store();if(S.render!=='legacy'&&!featureOK)toast('V2描画非対応：旧描画を使用します')};
 $('sChars').onchange=e=>{S.chars=e.target.value;$('customRow').hidden=S.chars!=='custom';buildAtlas();store()};
 $('sCustom').oninput=e=>{S.custom=e.target.value;buildAtlas();store()};

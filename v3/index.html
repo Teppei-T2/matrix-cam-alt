@@ -521,7 +521,7 @@ void main(){
   float strong=max(max(fineGrad,edge*.78),chroma);
   float activity=max(sigma*1.5,abs(e-farMean));
   cur=vec3(adjusted,clamp(strong,0.,1.),clamp(activity,0.,1.));
-  if(uDetail>2.5&&uShadow>0.){
+  if(uDetail>2.5&&(uShadow>0.||uDetail>3.5)){
    // Low-light model: local black gate, noise-aware evidence, bounded logarithmic tone curve.
    // Raw luminance is used before the artistic signed-detail stage can clip it to zero.
    float raw=clamp(.65*e+.35*avg,0.,1.);
@@ -533,7 +533,7 @@ void main(){
    float logTone=log(1.+7.*raw)/log(8.);
    float lift=max(0.,logTone-raw);
    if(uDetail<3.5)cur.r=clamp(cur.r+uShadow*blackGate*darkness*lift*.90,0.,1.);
-   else cur.r=clamp(cur.r+blackGate*darkness*lift*.30,0.,1.);
+   else cur.r=clamp(cur.r+uShadow*blackGate*darkness*lift*.30,0.,1.);
    // Do not amplify pixel noise into extra bright contours.
   }
  }
@@ -669,7 +669,7 @@ function featurePass(cell,sx,sy){
  gl.uniform1i(F.uVid,0);gl.uniform1i(F.uPrev,2);
  gl.uniform2f(F.uRes,W,H);gl.uniform2f(F.uGrid,w,h);gl.uniform2f(F.uSize,cw,ch);
  gl.uniform4f(F.uMap,(1-sx)/2,(1-sy)/2,sx,sy);gl.uniform1f(F.uMirror,mirror?1:0);
- gl.uniform1f(F.uDetail,S.render==="adaptive"?4:S.render==="hybrid"?3:S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(F.uShadow,S.render==="adaptive"?1:S.render==="hybrid"?S.shadow:0);gl.uniform1f(F.uSmooth,S.smooth);gl.uniform1f(F.uReset,featureReset?1:0);
+ gl.uniform1f(F.uDetail,S.render==="adaptive"?4:S.render==="hybrid"?3:S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(F.uShadow,(S.render==="adaptive"||S.render==="hybrid")?S.shadow:0);gl.uniform1f(F.uSmooth,S.smooth);gl.uniform1f(F.uReset,featureReset?1:0);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);featureIndex=next;featureReset=false;
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(prog);
  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
@@ -823,6 +823,7 @@ $('shut').onclick=()=>{
  if(recStarting||rawHeld||rawRendered)return;
  if(!rec&&S.render==='adaptive'&&S.debug!=='0'){toast('解析表示を完成映像に戻してから撮影してください');return}
  if(mode==='photo'){
+  drawFrame();
   cv.toBlob(b=>{if(!b){toast('撮影できませんでした');return}setLast(b,'photo','matrix-'+stamp()+'.jpg');showPreview()},'image/jpeg',.92);
   flash();
  }else{rec?stopRec():startRec()}

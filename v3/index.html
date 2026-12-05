@@ -1,0 +1,968 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>マトリックス・カメラ V3.0 — ADAPTIVE MATRIX</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Matrix V3">
+
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a toy camera, one visual world
+   IDEA the green code monitor, glyphs only, nothing falling from the operator's console
+   PICTURE the live camera turned into falling glyphs, full screen
+   COLOUR pure black ground, phosphor green #39ff6a, white-green highlight, red only for recording
+   TYPE Share Tech Mono for numbers + system Japanese sans
+   LAYOUT full-bleed canvas; camera-app bar at the bottom, small top bar; same on laptop and phone */
+:root{color-scheme:dark;--bg:#000;--g:#39ff6a;--g2:#b9ffcb;--dim:rgba(57,255,106,.55);--panel:rgba(0,12,4,.86);--line:rgba(57,255,106,.35);--red:#ff3b30}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden;overscroll-behavior:none}
+body{color:var(--g);font:16px/1.5 -apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+.mono{font-family:"Share Tech Mono",ui-monospace,Menlo,monospace}
+.top{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));background:linear-gradient(#000c,#0000)}
+.brand{font-size:15px;letter-spacing:.04em;text-shadow:0 0 8px var(--g)}
+.ico{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);border:1px solid var(--line)}
+.ico svg{width:22px;height:22px;stroke:var(--g);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.timer{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 18px);transform:translateX(-50%);background:var(--red);color:#fff;border-radius:6px;padding:2px 10px;font-size:16px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:8px max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 18px) max(16px,env(safe-area-inset-left,0px));background:linear-gradient(#0000,#000d 40%)}
+.modes{display:flex;justify-content:center;gap:26px;margin-bottom:12px}
+.modes button{font-size:15px;color:var(--dim);padding:6px 4px}
+.modes button[aria-pressed=true]{color:var(--g2);text-shadow:0 0 8px var(--g)}
+.row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;max-width:460px;margin:0 auto}
+.row>:first-child{justify-self:start}.row>:last-child{justify-self:end}
+.thumb{width:48px;height:48px;border-radius:10px;border:1px solid var(--line);background:#010 center/cover no-repeat}
+.shutter{width:78px;height:78px;border-radius:50%;border:4px solid var(--g2);display:grid;place-items:center;box-shadow:0 0 18px rgba(57,255,106,.5)}
+.shutter i{display:block;width:62px;height:62px;border-radius:50%;background:var(--g2);transition:all .2s}
+.shutter.video i{background:var(--red)}
+.shutter.rec i{width:30px;height:30px;border-radius:7px}
+.shutter:active i{transform:scale(.9)}
+.over{position:fixed;inset:0;display:grid;place-items:center;padding:24px max(20px,env(safe-area-inset-left,0px));background:radial-gradient(ellipse at center,rgba(0,0,0,.55),rgba(0,0,0,.2))}
+.card{max-width:420px;text-align:center}
+.card h1{font-size:clamp(32px,9vw,48px);line-height:1.1;margin:0 0 12px;color:var(--g2);text-shadow:0 0 14px var(--g),0 0 2px #fff;font-weight:800}
+.card p{margin:0 0 22px;color:var(--g);font-size:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border-radius:26px;background:var(--g);color:#001a07;font-weight:700;font-size:17px;box-shadow:0 0 22px rgba(57,255,106,.55)}
+.btn.ghost{background:transparent;color:var(--g);border:1.5px solid var(--g);box-shadow:none}
+.btns{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.note{font-size:13px;color:var(--dim);margin-top:16px}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:86%;overflow:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:18px max(18px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 20px) max(18px,env(safe-area-inset-left,0px));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.sheet h2{margin:0 0 14px;font-size:18px;color:var(--g2)}
+.in{max-width:520px;margin:0 auto}
+.sl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin-bottom:16px;align-items:center}
+.sl label{font-size:15px}
+.sl output{font-size:15px;color:var(--g2)}
+input[type=range]{grid-column:1/-1;width:100%;-webkit-appearance:none;appearance:none;height:30px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--g2);margin-top:-11px;box-shadow:0 0 10px var(--g)}
+input[type=range]::-moz-range-track{height:4px;background:var(--line)}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--g2);border:0}
+.chk{display:flex;align-items:center;gap:12px;min-height:44px;font-size:15px}
+.chk input{width:22px;height:22px;accent-color:var(--g)}
+.prev{display:flex;flex-direction:column;gap:14px}
+.prev img,.prev video{width:100%;max-height:52vh;object-fit:contain;background:#000;border-radius:12px;border:1px solid var(--line)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 150px);transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);color:var(--g2);padding:10px 16px;border-radius:12px;font-size:14px;max-width:88vw;text-align:center}
+.hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+/* landscape phone: camera controls move to a column on the right, like the iPhone camera */
+@media (orientation:landscape) and (max-height:540px){
+ .bar{top:0;left:auto;right:0;bottom:0;display:flex;flex-direction:row-reverse;align-items:center;gap:14px;padding:calc(env(safe-area-inset-top,0px) + 10px) max(14px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 10px) 14px;background:linear-gradient(90deg,#0000,#000d 45%)}
+ .row{display:flex;flex-direction:column-reverse;justify-content:space-between;align-items:center;height:100%;max-width:none;margin:0}
+ .row>:first-child,.row>:last-child{justify-self:auto}
+ .modes{flex-direction:column;gap:8px;margin:0}
+ .top{padding-right:calc(max(16px,env(safe-area-inset-right,0px)) + 150px)}
+ .toast{bottom:calc(env(safe-area-inset-bottom,0px) + 20px)}
+ .card h1{font-size:30px;margin-bottom:8px}
+ .card p{margin-bottom:14px;font-size:15px}
+ .note{margin-top:10px}
+ .sheet{max-height:94%;left:max(0px,calc(50% - 300px));right:max(0px,calc(50% - 300px))}
+ .prev img,.prev video{max-height:46vh}
+}
+html{-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%}#customRow input{grid-column:1/-1}
+/* Non-modal live adjustment HUD. Only the selected control occupies the view. */
+.topActions{display:flex;align-items:center;gap:8px}
+#bRaw{width:auto;min-width:58px;padding:0 10px;border-radius:22px;font-size:13px;touch-action:none}
+#bRaw[aria-pressed=true]{background:#b9ffcb;color:#001a07}
+#setSheet{top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;left:auto;right:max(10px,env(safe-area-inset-right,0px));width:min(250px,calc(100vw - 20px));max-height:min(46vh,calc(100% - 230px));padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(0,12,4,.65);-webkit-backdrop-filter:none;backdrop-filter:none;z-index:4;overscroll-behavior:contain}
+#hudHead{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px}
+#hudHead h2{font-size:13px;margin:0;letter-spacing:.03em}
+#hudHead button{font-size:12px;min-width:36px;min-height:36px;color:var(--g2)}
+#setSheet.swapSide{left:max(10px,env(safe-area-inset-left,0px));right:auto}
+#bHudSide{border:1px solid var(--line);border-radius:8px}
+#setSheet .sl{margin-bottom:8px;gap:2px 6px}
+#setSheet .sl label,#setSheet .sl output{font-size:12px}
+#setSheet select,#setSheet input[type=text]{font-size:16px;padding:5px 6px;width:100%;grid-column:1/-1}
+#setSheet input[type=range]{height:36px}
+#setSheet .chk{font-size:12px;min-height:38px}
+#setSheet .btn{font-size:13px;min-height:38px;padding:0 8px;box-shadow:none}
+#hudMore{width:100%;min-height:40px;text-align:left;font-size:13px;color:var(--g2);border-top:1px solid var(--line)}
+#hudQuick .sl{margin-bottom:2px}
+#hudQuick #qParam{margin-top:3px}
+#hudQuick .sl select{font-size:16px}
+#hudQuick .qHint{font-size:11px;color:var(--g2);margin:0 0 5px;opacity:.8}
+#prevSheet,#pickSheet{z-index:6}
+.toast{z-index:8}
+@media(orientation:landscape) and (max-height:540px){
+ #setSheet,#setSheet.swapSide{left:max(10px,env(safe-area-inset-left,0px));right:auto;top:calc(env(safe-area-inset-top,0px) + 58px);width:min(225px,34vw);max-height:calc(100% - 76px - env(safe-area-inset-bottom,0px))}
+ #setSheet.swapSide{left:auto;right:calc(max(10px,env(safe-area-inset-right,0px)) + 150px)}
+}
+</style>
+
+</head><body>
+<canvas id="cv"></canvas>
+
+<div class="top">
+  <span class="brand mono">MATRIX&nbsp;CAM / V3.0</span>
+  <div class="topActions"><button class="ico" id="bRaw" aria-label="押している間だけ原画を表示" aria-pressed="false" hidden>原画</button><button class="ico" id="bSet" aria-label="設定" aria-expanded="false" aria-controls="setSheet"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
+</div>
+<div class="timer mono" id="timer" hidden>00:00</div>
+
+<div class="bar" id="bar" hidden>
+  <div class="modes" role="group" aria-label="撮影モード">
+    <button id="mPhoto" aria-pressed="true">写真</button>
+    <button id="mVideo" aria-pressed="false">ビデオ</button>
+  </div>
+  <div class="row">
+    <button class="thumb" id="thumb" aria-label="最後に撮ったもの"></button>
+    <button class="shutter" id="shut" aria-label="撮影"><i></i></button>
+    <span>
+      <button class="ico" id="bFlip" aria-label="カメラ切り替え"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/></svg></button>
+      <button class="ico" id="bPick" aria-label="写真や動画を選ぶ" hidden><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg></button>
+    </span>
+  </div>
+</div>
+
+<div class="over" id="start">
+  <div class="card">
+    <h1>マトリックス・カメラ</h1>
+    <p>カメラに映るものを、緑のコードの文字で描き直して映します。人や物の輪郭は明るい文字で浮かび上がります。</p>
+    <div class="btns"><button class="btn" id="bStart">カメラを起動</button><button class="btn ghost" id="bImport">写真・動画から変換</button><a href="../v2/" style="color:var(--dim)">V2.5に戻る</a> <a href="../" style="color:var(--dim)">V1</a></div>
+    <div class="note">起動するとカメラの使用許可を求められます。</div>
+  </div>
+</div>
+
+<div class="over" id="fallback" hidden>
+  <div class="card">
+    <h1>ファイルで変換</h1>
+    <p>この画面ではライブのカメラが使えません。iPhoneで撮った写真や動画を選ぶと、コードの映像に変換できます。</p>
+    <div class="btns">
+      <button class="btn" id="bPhotoFile">写真を撮る・選ぶ</button>
+      <button class="btn ghost" id="bVideoFile">動画を撮る・選ぶ</button>
+    </div>
+    <div class="note" id="whyNote">動画を選ぶと再生しながら変換されます。ビデオモードで録画すると変換後の映像を保存できます。</div>
+  </div>
+</div>
+
+<div class="sheet" id="pickSheet" hidden>
+  <div class="in btns">
+    <h2>変換する素材を選ぶ</h2>
+    <button class="btn" id="bPhotoFile2">写真を撮る・選ぶ</button>
+    <button class="btn ghost" id="bVideoFile2">動画を撮る・選ぶ</button>
+    <button class="btn ghost" data-close>閉じる</button>
+  </div>
+</div>
+
+<div class="sheet" id="setSheet" hidden>
+  <div class="in">
+    <div id="hudHead"><h2>LIVE / 調整</h2><button id="bHudSide" aria-label="設定パネルの左右位置を切り替える">左右</button><button data-close aria-label="設定を閉じる">閉じる ×</button></div>
+    <div class="sl"><label for="sPreset">表現プリセット</label><select id="sPreset"><option value="">手動設定</option><option value="adaptive">Adaptive / 自動統合（推奨）</option><option value="adaptivePortrait">Adaptive / 人物・近景</option><option value="adaptiveSpace">Adaptive / 建築・遠景</option><option value="adaptiveNight">Adaptive / 夜景</option><option value="hybrid">Hybrid / 光とコード</option><option value="night">Night Hybrid / 暗所・夜景</option><option value="legacyGlow">Legacy Glow / 旧版の光</option><option value="architecture">空間・建築・遠景</option><option value="distance">遠くの人物・細部</option><option value="portrait">人物・生物</option><option value="space">建築・空間</option><option value="cinema">深い暗部・映画調</option></select></div>
+    <div id="hudQuick">
+ <div class="sl"><label for="qParam">クイック調整</label><output id="qValue" class="mono"></output><select id="qParam"><option value="cell">文字サイズ</option><option value="bright">明るさ</option><option value="shadow">暗部の記号</option><option value="adapt">自動適応度（V3）</option><option value="edge">輪郭</option><option value="bloom">光のにじみ</option><option value="depth">コードの流れ</option><option value="smooth">時間安定化</option></select><input type="range" id="qRange" aria-label="選択した項目を調整"></div>
+ <p class="qHint">映像を見ながら調整できます</p>
+ </div>
+ <button id="hudMore" aria-expanded="false" aria-controls="hudDetails">詳細設定 ＋</button>
+ <div id="hudDetails" hidden>
+ <div class="sl"><label for="sRender">描画</label><select id="sRender"><option value="adaptive">V3 / 自動統合</option><option value="hybrid">V2.5 / 光とコード</option><option value="structure">V2.3 / 空間・構造保持</option><option value="detail">V2.2 / 遠景・輪郭保護</option><option value="vision">V2 / コード空間（従来）</option><option value="legacy">旧版 / Legacy</option></select></div>
+    <div class="sl"><label for="sFit">撮影範囲</label><select id="sFit"><option value="contain">元映像の全体を表示</option><option value="cover">画面いっぱいに表示</option></select></div>
+    <div class="sl"><label for="sChars">文字セット</label><select id="sChars"><option value="binary">01 のみ</option><option value="symbols">01 + 記号</option><option value="matrix">カタカナ・数字・記号</option><option value="custom">カスタム</option></select></div>
+    <div class="sl" id="customRow" hidden><label for="sCustom">使用する文字（最大64）</label><input id="sCustom" type="text" maxlength="128" value="01+-*/"></div>
+    <div class="sl"><label for="sDepth">コードの流れ・陰影</label><output id="oDepth" class="mono"></output><input type="range" id="sDepth" min="0" max="1" step="0.05"></div>
+    <div class="sl"><label for="sSmooth">時間方向の安定化</label><output id="oSmooth" class="mono"></output><input type="range" id="sSmooth" min="0" max="0.9" step="0.05"></div>
+    <div class="sl"><label for="sBloom">文字の発光</label><output id="oBloom" class="mono"></output><input type="range" id="sBloom" min="0" max="1" step="0.05"></div>
+    <div class="sl"><label for="sCell">文字の大きさ</label><output id="oCell" class="mono"></output><input type="range" id="sCell" min="4" max="24" step="1"></div>
+    <div class="sl"><label for="sEdge">輪郭の強さ</label><output id="oEdge" class="mono"></output><input type="range" id="sEdge" min="0" max="3" step="0.1"></div>
+    <div class="sl"><label for="sBright">映像の明るさ</label><output id="oBright" class="mono"></output><input type="range" id="sBright" min="0" max="1.6" step="0.1"></div>
+    <div class="sl"><label for="sShadow">暗部の記号（V3 / Hybrid）</label><output id="oShadow" class="mono"></output><input type="range" id="sShadow" min="0" max="1" step="0.05"></div>
+    <div class="note" style="margin:0 0 8px">0で追加の暗部補正なし。Adaptiveではシーンに応じて適用します。</div>
+    <div class="sl"><label for="sAdapt">自動適応度</label><output id="oAdapt" class="mono"></output><input type="range" id="sAdapt" min="0" max="1" step=".05"></div>
+<div class="sl"><label for="sWeightSmooth">重みの安定化</label><output id="oWeightSmooth" class="mono"></output><input type="range" id="sWeightSmooth" min="0" max=".95" step=".05"></div>
+<div class="sl"><label for="sGlowBias">光の優先度</label><output id="oGlowBias" class="mono"></output><input type="range" id="sGlowBias" min=".25" max="2" step=".05"></div>
+<div class="sl"><label for="sGlyphBias">文字の優先度</label><output id="oGlyphBias" class="mono"></output><input type="range" id="sGlyphBias" min=".25" max="2" step=".05"></div>
+<div class="sl"><label for="sStructureBias">構造の優先度</label><output id="oStructureBias" class="mono"></output><input type="range" id="sStructureBias" min=".25" max="2" step=".05"></div>
+<div class="sl"><label for="sNightBias">暗部の優先度</label><output id="oNightBias" class="mono"></output><input type="range" id="sNightBias" min=".25" max="2" step=".05"></div>
+    <div class="sl"><label for="sDebug">解析表示（V3 / 保存不可）</label><select id="sDebug"><option value="0">完成映像</option><option value="1">統合比率（カラー）</option><option value="2">光の重み</option><option value="3">記号の重み</option><option value="4">構造の重み</option><option value="5">暗部の重み</option><option value="6">暗部の根拠</option></select></div>
+    <div class="note" style="margin:0 0 8px">解析色：光=黄、記号=緑、構造=青、暗部=紫。解析表示は撮影前に完成映像へ戻してください。</div>
+    <div class="sl"><label for="sRecordQuality">動画保存品質</label><select id="sRecordQuality"><option value="high">高精細（文字優先）</option><option value="standard">標準（容量優先）</option></select></div>
+    <div class="note" style="margin:0 0 8px">高精細は画面の文字数を維持して高解像度で再描画・録画します。端末により実際の画質は異なります。</div>
+    <label class="chk"><input type="checkbox" id="cMic" checked> ビデオ撮影時にマイク音声を録音</label>
+    <label class="chk"><input type="checkbox" id="cGlow"> 輪郭線を光らせる</label>
+    <div class="two" style="margin-top:12px"><button class="btn ghost" id="bReset">初期値に戻す</button><button class="btn" data-close>閉じる</button></div>
+  </div>
+  </div>
+</div>
+
+<div class="sheet" id="prevSheet" hidden>
+  <div class="in prev">
+    <h2 id="prevTitle">撮影しました</h2>
+    <div id="prevBox"></div><div id="prevInfo" class="note mono" style="margin-top:0" hidden></div>
+    <div class="two"><button class="btn" id="bSave">保存する</button><button class="btn ghost" data-close>閉じる</button></div>
+    <div class="note" style="margin-top:0">iPhoneでは、開いたメニューで「画像を保存」または「ビデオを保存」を選ぶと写真アプリに入ります。</div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<input type="file" accept="image/*" id="fPhoto" class="hidden-input">
+<input type="file" accept="video/*" id="fVideo" class="hidden-input">
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv');
+const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,alpha:false});
+let DL=null;
+try{ if(window.claude&&window.claude.use) window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{}); }catch(e){}
+
+const DEF={cell:6,edge:1.3,bright:1.1,glow:true,render:"adaptive",fit:"contain",chars:"binary",custom:"01+-*/",depth:.55,smooth:.32,bloom:.45,shadow:.75,adapt:.85,weightSmooth:.65,glowBias:1,glyphBias:1,structureBias:1,nightBias:1,debug:"0",mic:true,recordQuality:"high"};
+let S=Object.assign({},DEF);
+try{const v=JSON.parse(localStorage.getItem('mcamAdaptiveV3')||'null');if(v)Object.assign(S,v)}catch(e){}
+S.debug='0';
+const store=()=>{try{localStorage.setItem('mcamAdaptiveV3',JSON.stringify(S))}catch(e){}};
+function toast(t,ms){const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,ms||2600)}
+
+if(!gl){$('start').querySelector('p').textContent='この端末ではWebGLが使えないため表示できません。';$('bStart').hidden=true}
+
+/* ---------- shaders ---------- */
+const VS='attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+const FS=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uVid;uniform sampler2D uAtlas;
+uniform vec2 uRes;uniform vec4 uMap;
+uniform float uCell,uTime,uEdge,uBright,uGlow,uMirror,uHas;
+uniform sampler2D uFeature;
+uniform vec2 uGrid;
+uniform float uVision,uDepth,uBloom,uDetail,uBinary,uRaw,uShadow,uDebug;
+uniform sampler2D uWeights;
+float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+vec2 vm(vec2 px){vec2 u=uMap.xy+clamp(px/uRes,0.,1.)*uMap.zw;if(uMirror>.5)u.x=1.-u.x;return u;}
+float L(vec2 px){return dot(texture2D(uVid,vm(px)).rgb,vec3(.299,.587,.114));}
+float sob(vec2 p,float s){
+ float a=L(p+vec2(-s,-s)),b=L(p+vec2(0.,-s)),c=L(p+vec2(s,-s));
+ float d=L(p+vec2(-s,0.)),f=L(p+vec2(s,0.));
+ float g=L(p+vec2(-s,s)),k=L(p+vec2(0.,s)),i=L(p+vec2(s,s));
+ float gx=(c+2.*f+i)-(a+2.*d+g);float gy=(g+2.*k+i)-(a+2.*b+c);
+ return length(vec2(gx,gy));}
+float glyph(float i,vec2 f){
+ vec2 q=clamp(f,0.,1.);
+ float inside=step(0.,f.x)*step(f.x,1.)*step(0.,f.y)*step(f.y,1.);
+ return inside*texture2D(uAtlas,(vec2(mod(i,8.),floor(i/8.))+q*.9+.05)/8.).r;
+}
+// Hybrid: continuous phosphor contours plus structured vertical glyph streams.
+vec3 hybrid(vec2 p){
+ vec2 size=vec2(uCell*.70,uCell);
+ vec2 cell=floor(p/size), f=fract(p/size), cc=(cell+.5)*size;
+ vec4 features=texture2D(uFeature,(cell+.5)/uGrid);
+ vec3 feat=features.rgb;
+ float col=h(vec2(cell.x,17.));
+ float span=mix(13.,29.,col);
+ float phase=mod(cell.y-uTime*mix(2.,7.,col)+col*91.,span);
+ float tail=exp(-phase/mix(4.,9.,col));
+ float column=mix(.68,1.18,h(vec2(cell.x,87.)));
+ float T=pow(clamp(feat.r,0.,1.),.92);
+ float E=smoothstep(.022,.30,feat.g)*clamp(uEdge,0.,2.);
+ float local=clamp(feat.b,0.,1.);
+ // No uniform curtain: dark surfaces thin out, contours survive.
+ float face=smoothstep(.045,.77,T);
+ float amount=clamp(face*.66+E*.30+local*.09,0.,1.);
+ float density=clamp(smoothstep(.035,.62,amount)*.82+E*.32,0.,1.);
+ // Alpha stores a bounded confidence for visible dim surfaces, not semantic segmentation.
+ float rescue=clamp(uShadow,0.,1.)*features.a;
+ density=max(density,rescue*.46);
+ float group=h(vec2(cell.x,floor(cell.y/3.))+vec2(7.,43.));
+ float threshold=mix(h(cell+vec2(19.,71.)),group,.72);
+ float keep=max(smoothstep(threshold-.11,threshold+.11,density),smoothstep(.075,.36,E)*.88);
+ float tick=floor(uTime*mix(.65,1.9,col)+group*4.);
+ float r=h(cell+vec2(tick*.137,tick*.371));
+ float gi=floor(r*64.);
+ if(uBinary>.5){
+  float preferOne=clamp(.24+.48*smoothstep(.04,.40,E)+.15*tail+.09*(col-.5),.15,.90);
+  gi=step(r,preferOne); // binary atlas slots 0 and 1
+ }
+ float ink=glyph(gi,f);
+ float flow=mix(1.,column*(.30+1.16*tail),uDepth*(1.-.62*clamp(E,0.,1.)));
+ float power=(face*.74+E*.64+local*.12)*flow*uBright;
+ // Separate visibility from occupancy: keep sparse symbols legible in dark areas.
+ float floorPower=rescue*(.19+.11*tail)*mix(.85,1.15,column)*uBright;
+ power=max(power,floorPower);
+ float I=clamp(power,0.,1.25)*keep;
+ float hot=clamp(E*.35+tail*.16+face*.09,0.,.75);
+ vec3 color=mix(vec3(.025,.83,.20),vec3(.83,1.,.87),hot);
+ float halo=(glyph(gi,f+vec2(.055,0.))+glyph(gi,f-vec2(.055,0.))+glyph(gi,f+vec2(0.,.04))+glyph(gi,f-vec2(0.,.04)))*.25;
+ vec3 o=color*I*ink+vec3(.045,.75,.20)*halo*I*uBloom*.65;
+ // Old renderer's continuous line and a softer surrounding gradient.
+ if(uGlow>.5){
+  float fine=sob(p,max(1.0,uCell*.13));
+  float wide=sob(p,max(2.0,uCell*.34));
+  float core=smoothstep(.13,.55,fine*uEdge);
+  float soft=smoothstep(.09,.65,wide*uEdge);
+  o+=vec3(.15,1.,.40)*core*(.24+.28*uBloom);
+  o+=vec3(.035,.62,.15)*soft*uBloom*.30;
+ }
+ return o*uHas;
+}
+// V3: shared glyph grid, bounded energy, continuous spatially adaptive contributions.
+vec3 adaptive(vec2 p){
+ vec2 size=vec2(uCell*.70,uCell);
+ vec2 cell=floor(p/size), f=fract(p/size), uv=(cell+.5)/uGrid;
+ vec4 feat=texture2D(uFeature,uv);
+ vec4 w=texture2D(uWeights,uv);
+ w/=max(dot(w,vec4(1.)),.001);
+ if(uDebug>.5){
+  if(uDebug<1.5)return w.x*vec3(1.,.72,.04)+w.y*vec3(.03,1.,.15)+w.z*vec3(.04,.38,1.)+w.w*vec3(.85,.13,1.);
+  float value=uDebug<2.5?w.x:uDebug<3.5?w.y:uDebug<4.5?w.z:uDebug<5.5?w.w:feat.a;
+  return vec3(value);
+ }
+ float T=clamp(feat.r,0.,1.), E=smoothstep(.018,.32,feat.g)*clamp(uEdge,0.,2.);
+ float A=clamp(feat.b,0.,1.), N=clamp(feat.a*uShadow,0.,1.);
+ float support=max(T,max(feat.g,A*.6));
+ float col=h(vec2(cell.x,17.)), group=h(vec2(cell.x,floor(cell.y/3.))+vec2(7.,43.));
+ float span=mix(15.,32.,col);
+ float trail=exp(-mod(cell.y-uTime*mix(2.,6.,col)+col*91.,span)/mix(4.,10.,col));
+ float column=mix(.75,1.15,h(vec2(cell.x,87.)));
+ float face=smoothstep(.045,.81,T);
+ float glyphTone=clamp(.62*face+.35*E+.12*A,0.,1.);
+ float structureTone=clamp(.78*pow(T,1.08)+.26*E*(.18+.82*T)+.12*A,0.,1.);
+ float nightTone=clamp(max(glyphTone,N*(.28+.12*trail))+N*.16,0.,1.);
+ float glowTone=clamp(.42*face+.49*E+.12*A,0.,1.);
+ float mass=dot(w,vec4(glowTone,glyphTone,structureTone,nightTone));
+ float sparse=smoothstep(.025,.64,mass);
+ float dense=smoothstep(.012,.36,structureTone);
+ float density=clamp(mix(sparse,dense,w.z*.9)+E*.17+N*w.w*.52,0.,1.);
+ float threshold=mix(h(cell+vec2(19.,71.)),group,.65);
+ float keep=max(smoothstep(threshold-.10,threshold+.10,density),clamp(E*(.37+w.z*.85),0.,1.));
+ keep=max(keep,smoothstep(.018,.15,N)*w.w*.48);
+ float r=h(cell+vec2(floor(uTime*mix(.55,1.6,col)+group*4.)*.137,group*.73));
+ float gi=floor(r*64.);
+ if(uBinary>.5){float prefer=clamp(.24+.46*clamp(E,0.,1.)+.12*trail,.15,.88);gi=step(r,prefer);}
+ float flow=mix(1.,column*(.44+1.05*trail),uDepth*clamp(w.y*1.2+w.x*.5,0.,1.)*(1.-.65*clamp(E,0.,1.)));
+ float I=clamp(mass*flow*uBright*1.35,0.,1.15)*keep;
+ float hot=clamp(E*(.20+.32*w.x)+trail*.12+face*.10,0.,.70);
+ vec3 phosphor=mix(vec3(.025,.83,.20),vec3(.82,1.,.86),hot);
+ float ink=glyph(gi,f);
+ float halo=(glyph(gi,f+vec2(.055,0.))+glyph(gi,f-vec2(.055,0.))+glyph(gi,f+vec2(0.,.04))+glyph(gi,f-vec2(0.,.04)))*.25;
+ vec3 glyphLayer=phosphor*I*ink+vec3(.045,.75,.20)*halo*I*uBloom*.38;
+ vec3 lineLayer=vec3(0.);
+ if(uGlow>.5&&w.x>.025){
+  float fine=sob(p,max(1.0,uCell*.13));
+  float wide=sob(p,max(2.0,uCell*.34));
+  float core=smoothstep(.13,.55,fine*uEdge);
+  float soft=smoothstep(.09,.65,wide*uEdge);
+  float gain=clamp(.20+1.45*w.x-.25*w.z,0.,.85);
+  lineLayer=gain*(vec3(.15,1.,.40)*core*(.24+.28*uBloom)+vec3(.035,.62,.15)*soft*uBloom*.30);
+ }
+ vec3 o=(glyphLayer+lineLayer)*smoothstep(.004,.025,max(support,N));
+ // Soft-knee compression retains highlight gradients instead of hard clipping.
+ float peak=max(o.r,max(o.g,o.b));
+ float limited=peak>.78?.78+.22*(1.-exp(-(peak-.78)/.22)):peak;
+ return o*(limited/max(peak,.0001))*uHas;
+}
+vec3 vision(vec2 p){
+ vec2 size=vec2(uCell*.67,uCell);
+ vec2 cell=floor(p/size), f=fract(p/size);
+ vec3 feat=texture2D(uFeature,(cell+.5)/uGrid).rgb;
+ float tone=feat.r,edge=feat.g,contrast=feat.b;
+ float col=h(vec2(cell.x,17.));
+ float period=mix(16.,38.,col);
+ float pos=mod(cell.y-uTime*mix(3.,10.,col)+col*83.,period);
+ float trail=exp(-pos/mix(4.,12.,col));
+ float streak=mix(.64,1.16,h(vec2(cell.x,41.)));
+ float light=pow(clamp(tone,0.,1.),1.34);
+ float structure=smoothstep(.035,.28,edge)*min(uEdge,2.);
+ float mass=clamp(light*.86+structure*.34+contrast*.20,0.,1.);
+ float density=smoothstep(.015,.46,mass);
+ float threshold=mix(h(cell+vec2(19.,71.)),h(vec2(cell.x,floor(cell.y/4.))+vec2(73.,7.)),.55);
+ float occupancy=smoothstep(threshold-.12,threshold+.12,density);
+ float phase=floor(uTime*mix(.65,2.0,col)+h(cell)*3.);
+ float gi=floor(h(cell+vec2(phase*.137,phase*.371))*64.);
+ float ink=glyph(gi,f);
+ float gain=mix(1.,streak*(.55+.85*trail),uDepth);
+ float I=clamp(mass*gain*uBright*1.55,0.,1.35)*occupancy;
+ if(uDetail>.5){
+  // Shadow compression, deterministic edge visibility, and restrained highlights.
+  light=pow(clamp(tone,0.,1.),.72);
+  structure=smoothstep(.018,.23,edge)*clamp(uEdge,0.,2.)*.75;
+  float detail=clamp(max(structure,contrast*.52),0.,1.);
+  mass=clamp(.62*light+.47*structure+.10*contrast,0.,1.);
+  float protectedInk=max(smoothstep(.012,.16,mass),smoothstep(.025,.16,detail));
+  float rainGain=mix(gain,1.,smoothstep(.04,.24,detail)*.9);
+  I=clamp((mass*rainGain+detail*.12)*uBright*1.12,0.,1.)*protectedInk;
+ }
+ float head=exp(-pos*1.4)*uDepth;
+ float hot=clamp(structure*.40+head*.24+light*.20,0.,.83);
+ if(uDetail>.5)hot=clamp(structure*.47+head*.08+light*.08,0.,.65);
+ if(uDetail>1.5){
+  // The feature tone already includes signed, locally adapted detail.
+  // Do not make dark lines bright on both sides or randomly erase cells.
+  float T=clamp(tone,0.,1.);
+  float E=smoothstep(.025,.32,edge)*clamp(uEdge,0.,2.);
+  float importance=clamp(max(E,contrast*.7),0.,1.);
+  float base=.86*pow(T,1.12);
+  float accent=.22*E*(.12+.88*T);
+  float flow=mix(1.,.84+.32*trail,uDepth*(1.-.78*importance));
+  float variation=mix(1.,.88+.24*h(vec2(cell.x,31.)),uDepth*(1.-importance));
+  I=clamp((base+accent)*flow*variation*uBright,0.,1.1);
+  hot=clamp(E*.25*T+smoothstep(.72,1.,T)*.27+head*.045,0.,.50);
+ }
+ vec3 phosphor=mix(vec3(.018,.82,.13),vec3(.65,1.,.77),hot);
+ float halo=(glyph(gi,f+vec2(.065,0.))+glyph(gi,f-vec2(.065,0.))+glyph(gi,f+vec2(0.,.045))+glyph(gi,f-vec2(0.,.045)))*.25;
+ float bloom=uGlow*uBloom*halo*I*.48;
+ return (phosphor*ink*I+vec3(.015,.65,.10)*bloom)*uHas;
+}
+void main(){
+ vec2 p=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);
+ vec2 frameUV=uMap.xy+(p/uRes)*uMap.zw;
+ if(any(lessThan(frameUV,vec2(0.)))||any(greaterThan(frameUV,vec2(1.)))){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+ if(uRaw>.5&&uHas>.5){gl_FragColor=vec4(texture2D(uVid,vm(p)).rgb,1.);return;}
+ if(uVision>.5){gl_FragColor=vec4(uDetail>3.5?adaptive(p):uDetail>2.5?hybrid(p):vision(p),1.);return;}
+ vec2 cell=floor(p/uCell);vec2 cc=(cell+.5)*uCell;vec2 f=fract(p/uCell);
+ float lum=uHas*(L(cc)*.5+L(cc+vec2(uCell*.3,0.))*.25+L(cc-vec2(uCell*.3,0.))*.25);
+ float e=uHas*sob(cc,uCell*.6);
+ float edge=smoothstep(.10,.42,e*uEdge);
+ float rate=.5+h(cell+.5)*4.;
+ float gi=floor(h(cell+floor(uTime*rate+h(cell*1.7)*10.)*.137)*64.);
+ vec2 ag=(vec2(mod(gi,8.),floor(gi/8.))+f*.9+.05)/8.;
+ float gly=texture2D(uAtlas,ag).r;
+ float lb=smoothstep(.05,.85,lum);
+ float I=lb*uBright*.8+edge*1.3;
+ vec3 g=vec3(.10,1.,.36);
+ vec3 c=mix(g,vec3(.82,1.,.86),clamp(edge*.55,0.,1.));
+ vec3 o=c*I*gly;
+ if(uGlow>.5&&uHas>.5){
+  float e2=sob(p,max(1.5,uCell*.16));
+  o+=vec3(.18,1.,.42)*smoothstep(.18,.6,e2*uEdge)*.42;
+ }
+ gl_FragColor=vec4(o,1.);
+}`;
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(x));return x}
+// One feature texel per character, not per screen pixel. RGB = tone, gradient, contrast.
+const FEATURE_FS=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uVid,uPrev;
+uniform vec2 uRes,uGrid,uSize;
+uniform vec4 uMap;
+uniform float uMirror,uSmooth,uReset,uDetail,uShadow;
+vec3 C(vec2 p){vec2 q=uMap.xy+clamp(p/uRes,0.,1.)*uMap.zw;if(uMirror>.5)q.x=1.-q.x;return texture2D(uVid,clamp(q,0.,1.)).rgb;}
+float Y(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+float L(vec2 p){return Y(C(p));}
+void main(){
+ vec2 p=gl_FragCoord.xy*uSize;
+ vec2 d=uSize*.74;
+ float a=L(p-d), b=L(p+vec2(0.,-d.y)), c=L(p+vec2(d.x,-d.y));
+ float e=L(p), f=L(p+vec2(d.x,0.)), g=L(p+vec2(-d.x,d.y));
+ float h=L(p+vec2(0.,d.y)), i=L(p+d), j=L(p+vec2(-d.x,0.));
+ float avg=(a+b+c+f+g+h+i+j+e*2.)*.1;
+ float gx=(c+2.*f+i-a-2.*j-g)*.25;
+ float gy=(g+2.*h+i-a-2.*b-c)*.25;
+ float edge=clamp(length(vec2(gx,gy)),0.,1.);
+ float sigma=sqrt(max(0.,(a*a+b*b+c*c+f*f+g*g+h*h+i*i+j*j+2.*e*e)*.1-avg*avg));
+ float tone=clamp((avg-.055)*1.12+(e-avg)*.46,0.,1.);
+ vec3 cur=vec3(tone,edge,clamp(sigma*2.,0.,1.));
+ float shadowSupport=0.;
+ if(uDetail>.5&&uDetail<1.5){
+  // Fine signed structure (within a cell) plus wider neighborhood contrast.
+  vec2 k=uSize*.34;
+  float l0=L(p-vec2(k.x,0.)),r0=L(p+vec2(k.x,0.));
+  float t0=L(p-vec2(0.,k.y)),b0=L(p+vec2(0.,k.y));
+  float c0=L(p-k),c1=L(p+vec2(k.x,-k.y));
+  float c2=L(p+vec2(-k.x,k.y)),c3=L(p+k);
+  float fine=length(vec2((c1+2.*r0+c3-c0-2.*l0-c2)*.25,(c2+2.*b0+c3-c0-2.*t0-c1)*.25));
+  float peak=max(max(max(abs(e-l0),abs(e-r0)),max(abs(e-t0),abs(e-b0))),max(max(abs(e-c0),abs(e-c1)),max(abs(e-c2),abs(e-c3))));
+  vec2 q=uSize*2.1;
+  float surround=(L(p+vec2(q.x,0.))+L(p-vec2(q.x,0.))+L(p+vec2(0.,q.y))+L(p-vec2(0.,q.y)))*.25;
+  float local=abs(e-surround);
+  tone=clamp(e*.86+avg*.14+(e-surround)*.12,0.,1.);
+  edge=clamp(max(max(fine,edge*.60),peak*.70),0.,1.);
+  cur=vec3(tone,edge,clamp(max(sigma*1.25,local*.8),0.,1.));
+ }
+ if(uDetail>1.5){
+  // Three scales: pixel-scale detail, adjacent glyphs, wider local context.
+  vec2 k=uSize*.30;
+  vec3 center=C(p), left=C(p-vec2(k.x,0.)), right=C(p+vec2(k.x,0.));
+  vec3 top=C(p-vec2(0.,k.y)), bottom=C(p+vec2(0.,k.y));
+  float l0=Y(left),r0=Y(right),t0=Y(top),b0=Y(bottom);
+  float fineMean=(l0+r0+t0+b0+e*2.)/6.;
+  float fineGrad=length(vec2(r0-l0,b0-t0))*.5;
+  float chroma=max(length(right-left),length(bottom-top))*.38;
+  float narrow=min(min(l0,r0),min(t0,b0));
+  vec2 q=uSize*3.2;
+  float farMean=(L(p+vec2(q.x,0.))+L(p-vec2(q.x,0.))+L(p+vec2(0.,q.y))+L(p-vec2(0.,q.y)))*.25;
+  // Keep signed contrast: dark seams stay dark, bright rails stay bright.
+  float signedDetail=.62*(e-avg)+.42*(e-farMean);
+  float micro=e-fineMean;
+  // Local shadow recovery is bounded; avoids flooding a dark silhouette with green.
+  float lifted=pow(clamp(e,0.,1.),.69);
+  float gain=1.0+.55*(1.-smoothstep(.10,.60,farMean));
+  float thinDark=clamp((e-narrow)*.38,0.,.12);
+  float adjusted=clamp(lifted+gain*signedDetail+micro*.40-thinDark,0.,1.);
+  float strong=max(max(fineGrad,edge*.78),chroma);
+  float activity=max(sigma*1.5,abs(e-farMean));
+  cur=vec3(adjusted,clamp(strong,0.,1.),clamp(activity,0.,1.));
+  if(uDetail>2.5&&uShadow>0.){
+   // Low-light model: local black gate, noise-aware evidence, bounded logarithmic tone curve.
+   // Raw luminance is used before the artistic signed-detail stage can clip it to zero.
+   float raw=clamp(.65*e+.35*avg,0.,1.);
+   float darkness=1.-smoothstep(.12,.48,raw);
+   float blackGate=smoothstep(.008,.035,raw);
+   float evidence=max(smoothstep(.022,.105,raw),
+                      smoothstep(.012,.09,max(strong,abs(raw-farMean)))*.75);
+   shadowSupport=clamp(blackGate*darkness*evidence,0.,1.);
+   float logTone=log(1.+7.*raw)/log(8.);
+   float lift=max(0.,logTone-raw);
+   if(uDetail<3.5)cur.r=clamp(cur.r+uShadow*blackGate*darkness*lift*.90,0.,1.);
+   else cur.r=clamp(cur.r+blackGate*darkness*lift*.30,0.,1.);
+   // Do not amplify pixel noise into extra bright contours.
+  }
+ }
+ vec4 oldFeature=texture2D(uPrev,gl_FragCoord.xy/uGrid);
+ vec3 old=oldFeature.rgb;
+ float change=length(cur-old);
+ float retain=uSmooth*(1.-smoothstep(.045,.28,change))*(1.-uReset);
+ if(uDetail>.5)retain=min(retain,.48)*(1.-smoothstep(.018,.12,change));
+ if(uDetail>1.5)retain=min(retain,.28)*(1.-smoothstep(.012,.085,change));
+ float shadowHistory=min(retain,.22)*(1.-smoothstep(.03,.18,abs(shadowSupport-oldFeature.a)));
+ gl_FragColor=vec4(mix(cur,old,retain),mix(shadowSupport,oldFeature.a,shadowHistory));
+}`;
+let prog,U={},texV,texA,featureProg,F={},featureTargets=[],featureW=0,featureH=0,featureIndex=0,featureReset=true,featureSource=null,featureMirror=false,featureOK=false,quad,al;
+// A second *cell resolution* pass derives and filters normalized contribution weights.
+// No independent full-resolution renderer is evaluated four times.
+const WEIGHT_FS=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uFeat,uOldFeat,uOldWeights;
+uniform vec2 uGrid;
+uniform vec4 uBias;
+uniform float uAdapt,uRetain,uReset,uShadow;
+vec4 normalizeW(vec4 w){
+ w=max(w,vec4(.0001));w/=dot(w,vec4(1.));
+ if(w.w>.45){w.xyz*=.55/max(1.-w.w,.0001);w.w=.45;}
+ return w;
+}
+void main(){
+ vec2 uv=gl_FragCoord.xy/uGrid,d=1./uGrid;
+ vec4 f=texture2D(uFeat,uv);
+ vec4 left=texture2D(uFeat,uv-vec2(d.x,0.)),right=texture2D(uFeat,uv+vec2(d.x,0.));
+ vec4 top=texture2D(uFeat,uv-vec2(0.,d.y)),bottom=texture2D(uFeat,uv+vec2(0.,d.y));
+ float tone=f.r,edge=f.g,activity=f.b,shadow=f.a;
+ float neighborEdge=(left.g+right.g+top.g+bottom.g)*.25;
+ float neighborTone=(left.r+right.r+top.r+bottom.r)*.25;
+ // This is a texture/scale cue, NOT estimated metric depth.
+ float fine=smoothstep(.018,.21,abs(tone-neighborTone)+max(0.,edge-neighborEdge)*.65);
+ float broad=smoothstep(.022,.27,neighborEdge+activity*.35);
+ float structure=clamp(.58*fine+.42*broad,0.,1.);
+ float contour=smoothstep(.025,.32,edge)*(.65+.35*broad);
+ float surface=smoothstep(.018,.65,tone)*.72+activity*.28;
+ float night=shadow*clamp(uShadow,0.,1.);
+ vec4 base=vec4(.27,.43,.25,.05);
+ vec4 evidence=vec4(.10+.75*contour*(1.-.45*fine),.25+.62*surface,.12+.82*structure,.035+1.25*night);
+ // Suppress low-light emphasis on truly black or bright surfaces.
+ evidence.w*=smoothstep(.008,.035,shadow);
+ vec4 current=normalizeW(mix(base,evidence,clamp(uAdapt,0.,1.))*max(uBias,vec4(.01)));
+ vec4 old=texture2D(uOldWeights,uv);
+ vec4 oldFeature=texture2D(uOldFeat,uv);
+ float change=length(f-oldFeature);
+ float keep=clamp(uRetain,0.,.95)*(1.-smoothstep(.025,.19,change))*(1.-uReset);
+ gl_FragColor=normalizeW(mix(current,normalizeW(old),keep));
+}`;
+let weightProg=null,WP={},weightTargets=[],weightW=0,weightH=0,weightIndex=0,weightOK=false,weightReset=true,weightTime=0,weightBlank=null;
+function initWeights(){
+ try{
+  weightProg=gl.createProgram();gl.attachShader(weightProg,sh(gl.VERTEX_SHADER,VS));gl.attachShader(weightProg,sh(gl.FRAGMENT_SHADER,WEIGHT_FS));gl.linkProgram(weightProg);
+  if(!gl.getProgramParameter(weightProg,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(weightProg));
+  ['uFeat','uOldFeat','uOldWeights','uGrid','uBias','uAdapt','uRetain','uReset','uShadow'].forEach(n=>WP[n]=gl.getUniformLocation(weightProg,n));
+  weightOK=true;
+ }catch(err){console.error('Adaptive weights unavailable',err);weightOK=false}
+}
+function ensureWeights(w,h){
+ if(w===weightW&&h===weightH)return weightTargets.length===2;
+ for(const t of weightTargets){gl.deleteFramebuffer(t.fb);gl.deleteTexture(t.tex)}
+ weightTargets=[];weightW=w;weightH=h;weightIndex=0;weightReset=true;
+ for(let k=0;k<2;k++){
+  const tex=gl.createTexture(),fb=gl.createFramebuffer();
+  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+   gl.deleteFramebuffer(fb);gl.deleteTexture(tex);
+   for(const t of weightTargets){gl.deleteFramebuffer(t.fb);gl.deleteTexture(t.tex)}
+   weightTargets=[];gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,weightBlank);return false;
+  }
+  weightTargets.push({tex,fb});
+ }
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);return true;
+}
+function weightPass(){
+ if(!weightOK||!ensureWeights(featureW,featureH))return false;
+ const next=1-weightIndex,now=performance.now(),dt=Math.min(.1,Math.max(1/120,(now-weightTime)/1000));weightTime=now;
+ gl.useProgram(weightProg);gl.bindBuffer(gl.ARRAY_BUFFER,quad);
+ const loc=gl.getAttribLocation(weightProg,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,weightTargets[next].fb);gl.viewport(0,0,featureW,featureH);
+ gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,featureTargets[featureIndex].tex);
+ gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,weightTargets[weightIndex].tex);
+ gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,featureTargets[1-featureIndex].tex);
+ gl.uniform1i(WP.uFeat,2);gl.uniform1i(WP.uOldWeights,3);gl.uniform1i(WP.uOldFeat,4);
+ gl.uniform2f(WP.uGrid,featureW,featureH);gl.uniform4f(WP.uBias,S.glowBias,S.glyphBias,S.structureBias,S.nightBias);
+ gl.uniform1f(WP.uAdapt,S.adapt);gl.uniform1f(WP.uShadow,S.shadow);
+ gl.uniform1f(WP.uRetain,Math.pow(Math.max(0,Math.min(.95,S.weightSmooth)),dt*30));gl.uniform1f(WP.uReset,weightReset?1:0);
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);weightIndex=next;weightReset=false;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(prog);
+ gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
+ gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,weightTargets[weightIndex].tex);
+ gl.activeTexture(gl.TEXTURE0);return true;
+}
+function ensureFeatures(w,h){
+ if(w===featureW&&h===featureH)return featureTargets.length===2;
+ for(const t of featureTargets){gl.deleteFramebuffer(t.fb);gl.deleteTexture(t.tex)}
+ featureTargets=[];featureW=w;featureH=h;featureIndex=0;featureReset=true;weightReset=true;
+ for(let k=0;k<2;k++){
+  const tex=gl.createTexture(),fb=gl.createFramebuffer();
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+   gl.deleteFramebuffer(fb);gl.deleteTexture(tex);for(const t of featureTargets){gl.deleteFramebuffer(t.fb);gl.deleteTexture(t.tex)}featureTargets=[];gl.bindFramebuffer(gl.FRAMEBUFFER,null);return false;
+  }
+  featureTargets.push({tex,fb});
+ }
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);return true;
+}
+function featurePass(cell,sx,sy){
+ const cw=cell*((S.render==="hybrid"||S.render==="adaptive")?.70:.67),ch=cell,w=Math.ceil(W/cw),h=Math.ceil(H/ch);
+ if(!featureOK||!ensureFeatures(w,h))return false;
+ if(src!==featureSource||mirror!==featureMirror){featureReset=true;featureSource=src;featureMirror=mirror}
+ if(featureReset)weightReset=true;
+ const next=1-featureIndex;
+ gl.useProgram(featureProg);gl.bindBuffer(gl.ARRAY_BUFFER,quad);
+ const loc=gl.getAttribLocation(featureProg,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,featureTargets[next].fb);gl.viewport(0,0,w,h);
+ gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,featureTargets[featureIndex].tex);
+ gl.uniform1i(F.uVid,0);gl.uniform1i(F.uPrev,2);
+ gl.uniform2f(F.uRes,W,H);gl.uniform2f(F.uGrid,w,h);gl.uniform2f(F.uSize,cw,ch);
+ gl.uniform4f(F.uMap,(1-sx)/2,(1-sy)/2,sx,sy);gl.uniform1f(F.uMirror,mirror?1:0);
+ gl.uniform1f(F.uDetail,S.render==="adaptive"?4:S.render==="hybrid"?3:S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(F.uShadow,S.render==="adaptive"?1:S.render==="hybrid"?S.shadow:0);gl.uniform1f(F.uSmooth,S.smooth);gl.uniform1f(F.uReset,featureReset?1:0);
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);featureIndex=next;featureReset=false;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(prog);
+ gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
+ gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,featureTargets[featureIndex].tex);
+ gl.uniform2f(U.uGrid,w,h);return true;
+}
+if(gl){
+ prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
+ const buf=quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+ al=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
+ ['uVid','uAtlas','uRes','uMap','uCell','uTime','uEdge','uBright','uGlow','uMirror','uHas','uFeature','uGrid','uVision','uDepth','uBloom','uDetail','uBinary','uRaw','uShadow','uWeights','uDebug'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
+ const mk=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(w=>gl.texParameteri(gl.TEXTURE_2D,w,gl.CLAMP_TO_EDGE));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);return t};
+ texV=mk();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0]));
+ texA=mk();
+ gl.activeTexture(gl.TEXTURE2);const blank=mk();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));gl.activeTexture(gl.TEXTURE0);
+ gl.activeTexture(gl.TEXTURE3);weightBlank=mk();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([69,110,64,12]));gl.activeTexture(gl.TEXTURE0);
+ gl.uniform1i(U.uVid,0);gl.uniform1i(U.uAtlas,1);gl.uniform1i(U.uFeature,2);gl.uniform1i(U.uWeights,3);
+ try{
+  featureProg=gl.createProgram();gl.attachShader(featureProg,sh(gl.VERTEX_SHADER,VS));gl.attachShader(featureProg,sh(gl.FRAGMENT_SHADER,FEATURE_FS));gl.linkProgram(featureProg);
+  if(!gl.getProgramParameter(featureProg,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(featureProg));
+  ['uVid','uPrev','uRes','uGrid','uSize','uMap','uMirror','uSmooth','uReset','uDetail','uShadow'].forEach(n=>F[n]=gl.getUniformLocation(featureProg,n));featureOK=true;
+ }catch(err){console.error('Feature shader',err);featureOK=false}
+ initWeights();gl.useProgram(prog);
+}
+
+/* ---------- glyph atlas: half-width katakana + digits, half mirrored ---------- */
+const GL='ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜｲﾛﾝﾁﾄﾉﾌﾍﾖﾙﾚ0123456789Z:.=*+-<>¦|"日';
+function buildAtlas(){
+ if(!gl)return;
+ const chars=Array.from(S.chars==="binary"?"01":S.chars==="symbols"?"01+-*/=<>:;|[]{}#%&@":S.chars==="custom"?(S.custom.trim()||"01"):GL).slice(0,64);
+ const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');
+ x.fillStyle='#000';x.fillRect(0,0,512,512);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';
+ x.font='600 50px "Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Share Tech Mono",monospace';
+ for(let i=0;i<64;i++){const ch=chars[i%chars.length];const cx=(i%8)*64+32,cy=Math.floor(i/8)*64+34;x.save();x.translate(cx,cy);if(S.chars==="matrix"&&i%3!==1)x.scale(-1,1);x.fillText(ch,0,0);x.restore()}
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texA);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texV);
+}
+if(gl){buildAtlas();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(buildAtlas)}
+
+/* ---------- sources ---------- */
+const video=document.createElement('video');video.playsInline=true;video.muted=true;video.setAttribute('playsinline','');video.setAttribute('muted','');
+let src=null,srcW=1,srcH=1,isVideo=false,mirror=false,stream=null,facing='environment',mode='photo',live=false,imgDirty=false;
+
+function uploadSrc(){
+ if(!src)return;
+ if(isVideo){if(video.readyState<2||!video.videoWidth)return;srcW=video.videoWidth;srcH=video.videoHeight}
+ else if(!imgDirty)return;
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texV);
+ try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);imgDirty=false}catch(e){}
+}
+async function startCam(){
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');
+ stream=await Promise.race([navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}}),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),12000))]);
+ video.srcObject=stream;video.loop=false;await video.play();
+ src=video;featureReset=true;isVideo=true;live=true;mirror=facing==='user';
+}
+
+/* ---------- render ---------- */
+let W=0,H=0,dpr=1,recordGeometry=null;
+function captureGeometry(quality){
+ const width=Math.max(1,innerWidth),height=Math.max(1,innerHeight),short=Math.min(width,height),long=Math.max(width,height);
+ const normal=Math.min(window.devicePixelRatio||1,2);
+ const maxTexture=gl?gl.getParameter(gl.MAX_TEXTURE_SIZE):4096;
+ const maxRender=gl?gl.getParameter(gl.MAX_RENDERBUFFER_SIZE):4096;
+ const limit=Math.min(2560,maxTexture,maxRender);
+ const scale=quality==='high'?Math.min(limit/long,Math.max(normal,3,1080/short)):normal;
+ return {width:Math.max(2,Math.round(width*scale/2)*2),height:Math.max(2,Math.round(height*scale/2)*2),scale,aspect:width/height};
+}
+function resize(){
+ const g=recordGeometry;
+ dpr=g?g.scale:Math.min(window.devicePixelRatio||1,2);
+ W=g?g.width:Math.round(innerWidth*dpr);
+ H=g?g.height:Math.round(innerHeight*dpr);
+ if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;featureReset=true}
+}
+addEventListener('resize',()=>{
+ if(recordGeometry&&rec&&Math.abs(Math.log((innerWidth/Math.max(1,innerHeight))/recordGeometry.aspect))>.45){
+  stopRec();toast('画面の向きが変わったため録画を保存します');
+ }
+ resize();
+});resize();
+let rawHeld=false,rawRendered=false;
+const t0=performance.now();
+function frame(){requestAnimationFrame(frame);drawFrame()}
+function drawFrame(){
+ if(!gl)return;
+ resize();gl.viewport(0,0,W,H);
+ uploadSrc();
+ const ca=W/H,va=srcW/srcH;let sx=1,sy=1;
+ if(S.fit==="contain"){if(va>ca)sy=va/ca;else sx=ca/va}else{if(va>ca)sx=ca/va;else sy=va/ca;}
+ const cell=Math.max(5,S.cell*dpr);
+ const vision=(S.render==="vision"||S.render==="detail"||S.render==="structure"||S.render==="hybrid"||S.render==="adaptive")&&!!src&&featurePass(cell,sx,sy);
+ const adaptiveOK=vision&&S.render==="adaptive"&&weightPass();
+ if(S.render==="adaptive"&&vision&&!adaptiveOK&&!drawFrame.warned){drawFrame.warned=true;toast("自動統合が非対応のためHybridで表示します")}
+ if(!adaptiveOK)weightReset=true;
+ if(!vision)featureReset=true;
+ gl.uniform1f(U.uDetail,adaptiveOK?4:(S.render==="hybrid"||S.render==="adaptive")?3:S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(U.uDebug,adaptiveOK&&!rec&&!recStarting?Number(S.debug)||0:0);gl.uniform1f(U.uVision,vision?1:0);gl.uniform1f(U.uDepth,S.depth);gl.uniform1f(U.uBloom,S.bloom);gl.uniform1f(U.uShadow,(S.render==="hybrid"||S.render==="adaptive")?S.shadow:0);
+ gl.uniform2f(U.uRes,W,H);gl.uniform4f(U.uMap,(1-sx)/2,(1-sy)/2,sx,sy);
+ gl.uniform1f(U.uCell,Math.max(5,S.cell*dpr));gl.uniform1f(U.uTime,((performance.now()-t0)/1000)%3600);
+ gl.uniform1f(U.uEdge,S.edge);gl.uniform1f(U.uBright,S.bright);gl.uniform1f(U.uGlow,S.glow?1:0);
+ gl.uniform1f(U.uMirror,mirror?1:0);gl.uniform1f(U.uHas,src?1:0);
+ rawRendered=rawHeld&&!rec&&!recStarting;gl.uniform1f(U.uRaw,rawRendered?1:0);gl.uniform1f(U.uBinary,S.chars==="binary"?1:0);
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+}
+requestAnimationFrame(frame);
+
+/* ---------- start / fallback ---------- */
+function showBar(){$('bar').hidden=false;$('bRaw').hidden=false;$('bFlip').hidden=!live;$('bPick').hidden=live}
+$('bStart').onclick=async()=>{
+ $('bStart').textContent='起動中…';
+ try{await startCam();$('start').hidden=true;showBar()}
+ catch(e){
+  $('start').hidden=true;$('fallback').hidden=false;
+  $('fallback').querySelector('p').textContent='カメラが使えませんでした（許可されなかったか、この画面ではライブのカメラが使えません）。写真や動画を選ぶと、コードの映像に変換できます。';
+ }
+};
+$('bImport').onclick=()=>{if(!gl)return;$('start').hidden=true;$('fallback').hidden=false;$('fallback').querySelector('p').textContent='写真・動画を選択してコードに変換します。'};
+const pickPhoto=()=>{if(rec||recStarting)return;$('pickSheet').hidden=true;$('fPhoto').click()};
+const pickVideo=()=>{if(rec||recStarting)return;$('pickSheet').hidden=true;$('fVideo').click()};
+$('bPhotoFile').onclick=pickPhoto;$('bPhotoFile2').onclick=pickPhoto;
+$('bVideoFile').onclick=pickVideo;$('bVideoFile2').onclick=pickVideo;
+$('bPick').onclick=()=>{$('pickSheet').hidden=false};
+$('fPhoto').onchange=e=>{
+ const f=e.target.files&&e.target.files[0];if(!f)return;
+ const img=new Image();
+ img.onload=()=>{
+  const m=1600,k=Math.min(1,m/Math.max(img.naturalWidth,img.naturalHeight));
+  const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  video.pause();src=c;featureReset=true;srcW=c.width;srcH=c.height;isVideo=false;imgDirty=true;mirror=false;
+  $('fallback').hidden=true;showBar();URL.revokeObjectURL(img.src);
+ };
+ img.onerror=()=>toast('この写真は読み込めませんでした');
+ img.src=URL.createObjectURL(f);e.target.value='';
+};
+$('fVideo').onchange=async e=>{
+ const f=e.target.files&&e.target.files[0];if(!f)return;
+ video.srcObject=null;video.src=URL.createObjectURL(f);video.loop=true;
+ try{await video.play();src=video;featureReset=true;isVideo=true;mirror=false;$('fallback').hidden=true;showBar();setMode('video');toast('再生しながら変換中。赤いボタンで録画できます',3500)}
+ catch(err){toast('この動画は再生できませんでした')}
+ e.target.value='';
+};
+$('bFlip').onclick=async()=>{if(rec||recStarting)return;facing=facing==='environment'?'user':'environment';try{await startCam()}catch(e){toast('カメラを切り替えられませんでした')}};
+
+/* ---------- modes / capture ---------- */
+function setMode(m){if(rec||recStarting)return;mode=m;$('mPhoto').setAttribute('aria-pressed',m==='photo');$('mVideo').setAttribute('aria-pressed',m==='video');$('shut').classList.toggle('video',m==='video')}
+$('mPhoto').onclick=()=>setMode('photo');$('mVideo').onclick=()=>setMode('video');
+let last=null,rec=null,chunks=[],recT0=0,recTick=null,recStarting=false;
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())};
+$('shut').onclick=()=>{
+ if(recStarting||rawHeld||rawRendered)return;
+ if(!rec&&S.render==='adaptive'&&S.debug!=='0'){toast('解析表示を完成映像に戻してから撮影してください');return}
+ if(mode==='photo'){
+  cv.toBlob(b=>{if(!b){toast('撮影できませんでした');return}setLast(b,'photo','matrix-'+stamp()+'.jpg');showPreview()},'image/jpeg',.92);
+  flash();
+ }else{rec?stopRec():startRec()}
+};
+function flash(){cv.animate&&cv.animate([{filter:'brightness(2.2)'},{filter:'brightness(1)'}],{duration:220})}
+function pickTypes(audio){
+ const c=audio?['video/mp4;codecs="avc1,mp4a.40.2"','video/mp4','video/webm;codecs="vp8,opus"','video/webm']:['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'];
+ return c.filter(t=>{try{return MediaRecorder.isTypeSupported(t)}catch(e){return false}}).concat('');
+}
+async function startRec(){
+ if(recStarting||rec)return;
+ if(!window.MediaRecorder||!cv.captureStream){toast('このブラウザでは録画できません');return}
+ recStarting=true;
+ $('shut').disabled=true;
+ let st=null,mic=null,active=null,failed=false,bytes=0,limited=false;
+ const cleanup=()=>{
+  if(st)st.getTracks().forEach(t=>t.stop());
+  if(mic)mic.getTracks().forEach(t=>t.stop());
+  recordGeometry=null;resize();
+ };
+ try{
+  if(live&&S.mic){
+   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Error('microphone');
+   try{mic=await navigator.mediaDevices.getUserMedia({audio:true,video:false})}catch(e){throw Error('microphone')}
+   if(!mic.getAudioTracks().some(t=>t.readyState==='live'))throw Error('microphone');
+  }
+  const high=S.recordQuality!=='standard';
+  recordGeometry=captureGeometry(high?'high':'standard');
+  resize();drawFrame();
+  // Keep the original composition and glyph count: rasterize at a larger pixel scale.
+  const fps=high?24:30;
+  const target=high?Math.min(36000000,Math.max(24000000,Math.round(W*H*fps*.42))):8000000;
+  st=cv.captureStream(fps);
+  if(mic)mic.getAudioTracks().forEach(t=>st.addTrack(t));
+  let type='';
+  for(const candidate of pickTypes(st.getAudioTracks().length>0)){
+   try{
+    const opts={videoBitsPerSecond:target};
+    if(candidate)opts.mimeType=candidate;
+    if(mic)opts.audioBitsPerSecond=128000;
+    active=new MediaRecorder(st,opts);type=candidate;break;
+   }catch(e){}
+  }
+  if(!active)throw Error('recorder');
+  rec=active;chunks=[];
+  active.ondataavailable=ev=>{
+   if(ev.data&&ev.data.size){chunks.push(ev.data);bytes+=ev.data.size}
+   // A long high-bitrate recording must not exhaust mobile browser memory.
+   if(bytes>=220*1024*1024&&!limited&&active.state==='recording'){limited=true;toast('容量上限に達したため録画を保存します');stopRec()}
+  };
+  active.onerror=()=>{failed=true;toast('録画エラーが発生しました');if(active.state!=='inactive'){try{active.stop()}catch(e){cleanup()}}else cleanup()};
+  active.onstop=()=>{
+   const mt=active.mimeType||type||'video/mp4';const ext=mt.indexOf('webm')>=0?'webm':'mp4';
+   const blob=new Blob(chunks,{type:mt.split(';')[0]});
+   cleanup();rec=null;chunks=[];
+   $('shut').classList.remove('rec');$('timer').hidden=true;clearInterval(recTick);
+   if(failed)return;
+   if(!blob.size){toast('録画データが空でした');return}
+   setLast(blob,'video','matrix-'+stamp()+'.'+ext);showPreview();
+  };
+  active.start(1000);recT0=Date.now();
+  $('shut').classList.add('rec');$('timer').hidden=false;$('timer').textContent='00:00';
+  recTick=setInterval(()=>{const seconds=Math.floor((Date.now()-recT0)/1000);$('timer').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');if(seconds>=180)stopRec()},250);
+  toast((high?'高精細 ':'標準 ')+W+'×'+H+' / '+fps+'fps'+(mic?'・音声付き':'')+'（要求値）',3200);
+ }catch(e){
+  cleanup();rec=null;
+  toast(e.message==='microphone'?'マイクを許可してください。無音で撮影する場合は設定でマイクをOFFにできます。':'録画を始められませんでした',4500);
+ }finally{recStarting=false;$('shut').disabled=false}
+}
+function stopRec(){if(rec&&rec.state!=='inactive')rec.stop()}
+
+function setLast(blob,kind,name){
+ if(last&&last.url)URL.revokeObjectURL(last.url);
+ last={blob,kind,name,url:URL.createObjectURL(blob)};
+ const th=$('thumb');
+ if(kind==='photo')th.style.backgroundImage='url("'+last.url+'")';
+ else{th.style.backgroundImage='none';th.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" style="stroke:#b9ffcb;fill:none;stroke-width:1.8"><path d="M8 6l10 6-10 6z"/></svg>';return}
+ th.innerHTML='';
+}
+function showPreview(){
+ if(!last)return;const box=$('prevBox');box.textContent='';
+ const el=document.createElement(last.kind==='photo'?'img':'video');el.src=last.url;
+ if(last.kind==='video'){el.controls=true;el.playsInline=true;el.setAttribute('playsinline','');el.muted=false;el.loop=false;const info=$('prevInfo');const current=last;info.hidden=false;info.textContent=(current.blob.size/1e6).toFixed(1)+' MB';el.addEventListener('loadedmetadata',()=>{if(last!==current||!el.isConnected)return;const rate=Number.isFinite(el.duration)&&el.duration>0?' / '+(current.blob.size*8/el.duration/1e6).toFixed(1)+' Mbps（全体）':'';info.textContent=el.videoWidth+'×'+el.videoHeight+' / '+(current.blob.size/1e6).toFixed(1)+' MB'+rate})}else $('prevInfo').hidden=true;
+ box.appendChild(el);$('prevTitle').textContent=last.kind==='photo'?'写真を撮りました':'ビデオを録画しました';
+ $('prevSheet').hidden=false;
+}
+$('thumb').onclick=showPreview;
+$('bSave').onclick=async()=>{
+ if(!last)return;const {blob,name}=last;
+ if(DL){try{await DL.save({filename:name,data:blob});toast('保存しました');return}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='rate_limited'){toast('少し待ってからもう一度押してください');return}}}
+ try{const file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}
+ }catch(e){if(e&&e.name==='AbortError')return}
+ if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){toast(last.kind==='photo'?'保存できませんでした。写真を長押しして「写真に追加」を選んでください':'保存できませんでした。もう一度「保存する」を押してください');return}
+ const a=document.createElement('a');a.href=last.url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+};
+
+/* ---------- sheets & settings ---------- */
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{b.closest('.sheet').hidden=true;const v=$('prevBox').querySelector('video');if(v)v.pause()});
+function setHud(open){$('setSheet').hidden=!open;$('bSet').setAttribute('aria-expanded',String(open));if(!open){$('hudDetails').hidden=true;$('hudMore').setAttribute('aria-expanded','false');$('hudMore').textContent='詳細設定 ＋'}}
+ $('bSet').onclick=()=>setHud($('setSheet').hidden);
+ $('bHudSide').onclick=()=>$('setSheet').classList.toggle('swapSide');
+ $('setSheet').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>setHud(false));
+ $('hudMore').onclick=()=>{const open=$('hudDetails').hidden;$('hudDetails').hidden=!open;$('hudMore').setAttribute('aria-expanded',String(open));$('hudMore').textContent=open?'詳細設定 −':'詳細設定 ＋'};
+ function raw(on){rawHeld=!!on&&!!src&&!rec&&!recStarting;$('bRaw').setAttribute('aria-pressed',String(rawHeld))}
+ $('bRaw').addEventListener('pointerdown',e=>{e.preventDefault();if(rec||recStarting){toast('録画中は原画比較できません');return}try{$('bRaw').setPointerCapture(e.pointerId)}catch(err){}raw(true)});
+ ['pointerup','pointercancel','lostpointercapture','blur'].forEach(n=>$('bRaw').addEventListener(n,()=>raw(false)));
+ $('bRaw').addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();raw(true)}});
+ $('bRaw').addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();raw(false)}});
+ window.addEventListener('blur',()=>raw(false));
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)raw(false)});
+
+const fmt={cell:v=>v+'px',edge:v=>(+v).toFixed(1),bright:v=>(+v).toFixed(1),depth:v=>(+v).toFixed(2),smooth:v=>(+v).toFixed(2),bloom:v=>(+v).toFixed(2),shadow:v=>Math.round(v*100)+"%",adapt:v=>Math.round(v*100)+"%",weightSmooth:v=>Math.round(v*100)+"%",glowBias:v=>(+v).toFixed(2),glyphBias:v=>(+v).toFixed(2),structureBias:v=>(+v).toFixed(2),nightBias:v=>(+v).toFixed(2)};
+const bind=[['sCell','oCell','cell'],['sEdge','oEdge','edge'],['sBright','oBright','bright'],['sDepth','oDepth','depth'],['sSmooth','oSmooth','smooth'],['sBloom','oBloom','bloom'],['sShadow','oShadow','shadow'],['sAdapt','oAdapt','adapt'],['sWeightSmooth','oWeightSmooth','weightSmooth'],['sGlowBias','oGlowBias','glowBias'],['sGlyphBias','oGlyphBias','glyphBias'],['sStructureBias','oStructureBias','structureBias'],['sNightBias','oNightBias','nightBias']];
+function syncQuick(){
+ const k=$('qParam').value, row=bind.find(a=>a[2]===k);if(!row)return;
+ const orig=$(row[0]),q=$('qRange');q.min=orig.min;q.max=orig.max;q.step=orig.step;q.value=S[k];$('qValue').textContent=fmt[k](S[k]);
+}
+$('qParam').onchange=syncQuick;
+$('qRange').oninput=e=>{const k=$('qParam').value;S[k]=+e.target.value;if(k==='shadow')featureReset=true;const row=bind.find(a=>a[2]===k);$(row[0]).value=S[k];$(row[1]).textContent=fmt[k](S[k]);$('sPreset').value='';syncQuick();store()};
+function syncUI(){$('sDebug').value=S.debug;$('sRecordQuality').value=S.recordQuality;bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cMic').checked=!!S.mic;$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sFit').value=S.fit;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom';syncQuick()}
+bind.forEach(([s,o,k])=>$(s).addEventListener('input',e=>{S[k]=+e.target.value;if(k==='shadow')featureReset=true;$(o).textContent=fmt[k](S[k]);$('sPreset').value='';syncQuick();store()}));
+$('sDebug').onchange=e=>{S.debug=e.target.value;store()};
+$('sRecordQuality').onchange=e=>{S.recordQuality=e.target.value;store()};
+$('cMic').onchange=e=>{S.mic=e.target.checked;store()};
+$('cGlow').onchange=e=>{S.glow=e.target.checked;store()};
+$('sPreset').onchange=e=>{
+ const presets={adaptive:{cell:6,edge:1.3,bright:1.1,depth:.55,smooth:.32,bloom:.45,shadow:.75,adapt:.85,weightSmooth:.65},adaptivePortrait:{cell:7,edge:1.35,bright:1.05,depth:.55,smooth:.35,bloom:.55,shadow:.60,adapt:.85,weightSmooth:.65,glowBias:1.35,glyphBias:1.15},adaptiveSpace:{cell:4,edge:1.2,bright:1.1,depth:.35,smooth:.28,bloom:.32,shadow:.65,adapt:.9,weightSmooth:.60,structureBias:1.6},adaptiveNight:{cell:7,edge:1.25,bright:1.2,depth:.48,smooth:.35,bloom:.38,shadow:.95,adapt:.9,weightSmooth:.72,nightBias:1.5},night:{cell:7,edge:1.45,bright:1.2,depth:.48,smooth:.30,bloom:.38,shadow:.85},hybrid:{cell:7,edge:1.35,bright:1.05,depth:.62,smooth:.32,bloom:.58,shadow:0},legacyGlow:{cell:12,edge:1.2,bright:.8,depth:.3,smooth:.2,bloom:.55},architecture:{cell:4,edge:1.15,bright:1.1,depth:.24,smooth:.25,bloom:.20,fit:'contain'},distance:{cell:5,edge:1.45,bright:1.05,depth:.32,smooth:.32,bloom:.25},portrait:{cell:8,edge:1.35,bright:1.05,depth:.45,smooth:.65,bloom:.36},space:{cell:7,edge:.9,bright:.95,depth:.72,smooth:.45,bloom:.32},cinema:{cell:9,edge:1.0,bright:.82,depth:.92,smooth:.6,bloom:.62}};
+ const p=presets[e.target.value];if(!p)return;
+ Object.assign(S,{shadow:0,glowBias:1,glyphBias:1,structureBias:1,nightBias:1,debug:'0'},p,{render:e.target.value.startsWith('adaptive')?'adaptive':e.target.value==='hybrid'||e.target.value==='night'?'hybrid':e.target.value==='legacyGlow'?'legacy':e.target.value==='architecture'?'structure':e.target.value==='distance'||e.target.value==='portrait'?'detail':'vision',glow:true});featureReset=true;store();syncUI();
+};
+$('sFit').onchange=e=>{S.fit=e.target.value;featureReset=true;store()};
+$('sRender').onchange=e=>{S.render=e.target.value;featureReset=true;store();if(S.render!=='legacy'&&!featureOK)toast('特徴解析非対応：旧描画を使用します');else if(S.render==='adaptive'&&!weightOK)toast('自動統合非対応：Hybridで表示します')};
+$('sChars').onchange=e=>{S.chars=e.target.value;$('customRow').hidden=S.chars!=='custom';buildAtlas();store()};
+$('sCustom').oninput=e=>{S.custom=e.target.value;buildAtlas();store()};
+$('bReset').onclick=()=>{S=Object.assign({},DEF);$('sPreset').value='';store();syncUI();buildAtlas();featureReset=true};
+syncUI();store();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&isVideo&&video.paused)video.play().catch(()=>{})});
+}
+// V3 is independent of the V1/V2 service worker registration.
+</script>
+
+</body></html>

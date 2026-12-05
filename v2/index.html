@@ -1,5 +1,5 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>マトリックス・カメラ V2.3 — STRUCTURE VISION</title>
+<title>マトリックス・カメラ V2.4 — PHOSPHOR MATRIX</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -85,14 +85,38 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 html{-webkit-text-size-adjust:100%}
 [hidden]{display:none!important}
 select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%}#customRow input{grid-column:1/-1}
+/* Non-modal live adjustment HUD. Only the selected control occupies the view. */
+.topActions{display:flex;align-items:center;gap:8px}
+#bRaw{width:auto;min-width:58px;padding:0 10px;border-radius:22px;font-size:13px;touch-action:none}
+#bRaw[aria-pressed=true]{background:#b9ffcb;color:#001a07}
+#setSheet{top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;left:auto;right:max(10px,env(safe-area-inset-right,0px));width:min(250px,calc(100vw - 20px));max-height:min(46vh,calc(100% - 230px));padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(0,12,4,.65);-webkit-backdrop-filter:none;backdrop-filter:none;z-index:4;overscroll-behavior:contain}
+#hudHead{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px}
+#hudHead h2{font-size:13px;margin:0;letter-spacing:.03em}
+#hudHead button{font-size:13px;min-width:44px;min-height:36px;color:var(--g2)}
+#setSheet .sl{margin-bottom:8px;gap:2px 6px}
+#setSheet .sl label,#setSheet .sl output{font-size:12px}
+#setSheet select,#setSheet input[type=text]{font-size:16px;padding:5px 6px;width:100%;grid-column:1/-1}
+#setSheet input[type=range]{height:36px}
+#setSheet .chk{font-size:12px;min-height:38px}
+#setSheet .btn{font-size:13px;min-height:38px;padding:0 8px;box-shadow:none}
+#hudMore{width:100%;min-height:40px;text-align:left;font-size:13px;color:var(--g2);border-top:1px solid var(--line)}
+#hudQuick .sl{margin-bottom:2px}
+#hudQuick #qParam{margin-top:3px}
+#hudQuick .sl select{font-size:16px}
+#hudQuick .qHint{font-size:11px;color:var(--g2);margin:0 0 5px;opacity:.8}
+#prevSheet,#pickSheet{z-index:6}
+.toast{z-index:8}
+@media(orientation:landscape) and (max-height:540px){
+ #setSheet{left:max(10px,env(safe-area-inset-left,0px));right:auto;top:calc(env(safe-area-inset-top,0px) + 58px);width:min(225px,34vw);max-height:calc(100% - 76px - env(safe-area-inset-bottom,0px))}
+}
 </style>
 
 </head><body>
 <canvas id="cv"></canvas>
 
 <div class="top">
-  <span class="brand mono">MATRIX&nbsp;CAM / V2.3</span>
-  <button class="ico" id="bSet" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  <span class="brand mono">MATRIX&nbsp;CAM / V2.4</span>
+  <div class="topActions"><button class="ico" id="bRaw" aria-label="押している間だけ原画を表示" aria-pressed="false" hidden>原画</button><button class="ico" id="bSet" aria-label="設定" aria-expanded="false" aria-controls="setSheet"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
 </div>
 <div class="timer mono" id="timer" hidden>00:00</div>
 
@@ -143,9 +167,15 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
 
 <div class="sheet" id="setSheet" hidden>
   <div class="in">
-    <h2>CODE VISION / 見え方の調整</h2>
-    <div class="sl"><label for="sPreset">表現プリセット</label><select id="sPreset"><option value="">手動設定</option><option value="architecture">空間・建築・遠景（推奨）</option><option value="distance">遠くの人物・細部</option><option value="portrait">人物・生物</option><option value="space">建築・空間</option><option value="cinema">深い暗部・映画調</option></select></div>
-    <div class="sl"><label for="sRender">描画</label><select id="sRender"><option value="structure">V2.3 / 空間・構造保持</option><option value="detail">V2.2 / 遠景・輪郭保護</option><option value="vision">V2 / コード空間（従来）</option><option value="legacy">旧版 / Legacy</option></select></div>
+    <div id="hudHead"><h2>LIVE / 調整</h2><button data-close aria-label="設定を閉じる">閉じる ×</button></div>
+    <div class="sl"><label for="sPreset">表現プリセット</label><select id="sPreset"><option value="">手動設定</option><option value="hybrid">Hybrid / 光とコード（推奨）</option><option value="legacyGlow">Legacy Glow / 旧版の光</option><option value="architecture">空間・建築・遠景</option><option value="distance">遠くの人物・細部</option><option value="portrait">人物・生物</option><option value="space">建築・空間</option><option value="cinema">深い暗部・映画調</option></select></div>
+    <div id="hudQuick">
+ <div class="sl"><label for="qParam">クイック調整</label><output id="qValue" class="mono"></output><select id="qParam"><option value="cell">文字サイズ</option><option value="bright">明るさ</option><option value="edge">輪郭</option><option value="bloom">光のにじみ</option><option value="depth">コードの流れ</option><option value="smooth">時間安定化</option></select><input type="range" id="qRange" aria-label="選択した項目を調整"></div>
+ <p class="qHint">映像を見ながら調整できます</p>
+ </div>
+ <button id="hudMore" aria-expanded="false" aria-controls="hudDetails">詳細設定 ＋</button>
+ <div id="hudDetails" hidden>
+ <div class="sl"><label for="sRender">描画</label><select id="sRender"><option value="hybrid">V2.4 / 光とコード</option><option value="structure">V2.3 / 空間・構造保持</option><option value="detail">V2.2 / 遠景・輪郭保護</option><option value="vision">V2 / コード空間（従来）</option><option value="legacy">旧版 / Legacy</option></select></div>
     <div class="sl"><label for="sFit">撮影範囲</label><select id="sFit"><option value="contain">元映像の全体を表示</option><option value="cover">画面いっぱいに表示</option></select></div>
     <div class="sl"><label for="sChars">文字セット</label><select id="sChars"><option value="binary">01 のみ</option><option value="symbols">01 + 記号</option><option value="matrix">カタカナ・数字・記号</option><option value="custom">カスタム</option></select></div>
     <div class="sl" id="customRow" hidden><label for="sCustom">使用する文字（最大64）</label><input id="sCustom" type="text" maxlength="128" value="01+-*/"></div>
@@ -158,6 +188,7 @@ select,input[type=text]{font:inherit;color:var(--g2);background:#07140b;border:1
     <label class="chk"><input type="checkbox" id="cMic" checked> ビデオ撮影時にマイク音声を録音</label>
     <label class="chk"><input type="checkbox" id="cGlow"> 輪郭線を光らせる</label>
     <div class="two" style="margin-top:12px"><button class="btn ghost" id="bReset">初期値に戻す</button><button class="btn" data-close>閉じる</button></div>
+  </div>
   </div>
 </div>
 
@@ -183,9 +214,9 @@ const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,alpha
 let DL=null;
 try{ if(window.claude&&window.claude.use) window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{}); }catch(e){}
 
-const DEF={cell:4,edge:1.15,bright:1.1,glow:true,render:"structure",fit:"contain",chars:"binary",custom:"01+-*/",depth:.24,smooth:.25,bloom:.20,mic:true,detailRevision:1,structureRevision:1};
+const DEF={cell:7,edge:1.35,bright:1.05,glow:true,render:"hybrid",fit:"contain",chars:"binary",custom:"01+-*/",depth:.62,smooth:.32,bloom:.58,mic:true,detailRevision:1,structureRevision:1,hybridRevision:1};
 let S=Object.assign({},DEF);
-try{const v=JSON.parse(localStorage.getItem('mcamVisionV2')||'null');if(v){Object.assign(S,v);if(!v.detailRevision&&v.render==='vision'){S.render='detail';S.cell=Math.min(5,Number(v.cell)||5);S.depth=Math.min(.5,Number(v.depth)||.45);S.smooth=Math.min(.45,Number(v.smooth)||.4)}S.detailRevision=1;if(!v.structureRevision&&S.render!=="legacy"){Object.assign(S,{render:"structure",cell:4,edge:1.15,bright:1.1,depth:.24,smooth:.25,bloom:.20,fit:"contain"})}S.structureRevision=1}}catch(e){}
+try{const v=JSON.parse(localStorage.getItem('mcamVisionV2')||'null');if(v){Object.assign(S,v);if(!v.detailRevision&&v.render==='vision'){S.render='detail';S.cell=Math.min(5,Number(v.cell)||5);S.depth=Math.min(.5,Number(v.depth)||.45);S.smooth=Math.min(.45,Number(v.smooth)||.4)}S.detailRevision=1;if(!v.structureRevision&&S.render!=="legacy"){Object.assign(S,{render:"structure",cell:4,edge:1.15,bright:1.1,depth:.24,smooth:.25,bloom:.20,fit:"contain"})}S.structureRevision=1;if(!v.hybridRevision&&S.render!=="legacy"){Object.assign(S,{render:"hybrid",cell:7,edge:1.35,bright:1.05,depth:.62,smooth:.32,bloom:.58,glow:true})}S.hybridRevision=1}}catch(e){}
 const store=()=>{try{localStorage.setItem('mcamVisionV2',JSON.stringify(S))}catch(e){}};
 
 function toast(t,ms){const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,ms||2600)}
@@ -205,7 +236,7 @@ uniform vec2 uRes;uniform vec4 uMap;
 uniform float uCell,uTime,uEdge,uBright,uGlow,uMirror,uHas;
 uniform sampler2D uFeature;
 uniform vec2 uGrid;
-uniform float uVision,uDepth,uBloom,uDetail;
+uniform float uVision,uDepth,uBloom,uDetail,uBinary,uRaw;
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 vm(vec2 px){vec2 u=uMap.xy+clamp(px/uRes,0.,1.)*uMap.zw;if(uMirror>.5)u.x=1.-u.x;return u;}
 float L(vec2 px){return dot(texture2D(uVid,vm(px)).rgb,vec3(.299,.587,.114));}
@@ -219,6 +250,51 @@ float glyph(float i,vec2 f){
  vec2 q=clamp(f,0.,1.);
  float inside=step(0.,f.x)*step(f.x,1.)*step(0.,f.y)*step(f.y,1.);
  return inside*texture2D(uAtlas,(vec2(mod(i,8.),floor(i/8.))+q*.9+.05)/8.).r;
+}
+// Hybrid: continuous phosphor contours plus structured vertical glyph streams.
+vec3 hybrid(vec2 p){
+ vec2 size=vec2(uCell*.70,uCell);
+ vec2 cell=floor(p/size), f=fract(p/size), cc=(cell+.5)*size;
+ vec3 feat=texture2D(uFeature,(cell+.5)/uGrid).rgb;
+ float col=h(vec2(cell.x,17.));
+ float span=mix(13.,29.,col);
+ float phase=mod(cell.y-uTime*mix(2.,7.,col)+col*91.,span);
+ float tail=exp(-phase/mix(4.,9.,col));
+ float column=mix(.68,1.18,h(vec2(cell.x,87.)));
+ float T=pow(clamp(feat.r,0.,1.),.92);
+ float E=smoothstep(.022,.30,feat.g)*clamp(uEdge,0.,2.);
+ float local=clamp(feat.b,0.,1.);
+ // No uniform curtain: dark surfaces thin out, contours survive.
+ float face=smoothstep(.045,.77,T);
+ float amount=clamp(face*.66+E*.30+local*.09,0.,1.);
+ float density=clamp(smoothstep(.035,.62,amount)*.82+E*.32,0.,1.);
+ float group=h(vec2(cell.x,floor(cell.y/3.))+vec2(7.,43.));
+ float threshold=mix(h(cell+vec2(19.,71.)),group,.72);
+ float keep=max(smoothstep(threshold-.11,threshold+.11,density),smoothstep(.075,.36,E)*.88);
+ float tick=floor(uTime*mix(.65,1.9,col)+group*4.);
+ float r=h(cell+vec2(tick*.137,tick*.371));
+ float gi=floor(r*64.);
+ if(uBinary>.5){
+  float preferOne=clamp(.24+.48*smoothstep(.04,.40,E)+.15*tail+.09*(col-.5),.15,.90);
+  gi=step(r,preferOne); // binary atlas slots 0 and 1
+ }
+ float ink=glyph(gi,f);
+ float flow=mix(1.,column*(.30+1.16*tail),uDepth*(1.-.62*clamp(E,0.,1.)));
+ float I=clamp((face*.74+E*.64+local*.12)*flow*uBright,0.,1.25)*keep;
+ float hot=clamp(E*.35+tail*.16+face*.09,0.,.75);
+ vec3 color=mix(vec3(.025,.83,.20),vec3(.83,1.,.87),hot);
+ float halo=(glyph(gi,f+vec2(.055,0.))+glyph(gi,f-vec2(.055,0.))+glyph(gi,f+vec2(0.,.04))+glyph(gi,f-vec2(0.,.04)))*.25;
+ vec3 o=color*I*ink+vec3(.045,.75,.20)*halo*I*uBloom*.65;
+ // Old renderer's continuous line and a softer surrounding gradient.
+ if(uGlow>.5){
+  float fine=sob(p,max(1.0,uCell*.13));
+  float wide=sob(p,max(2.0,uCell*.34));
+  float core=smoothstep(.13,.55,fine*uEdge);
+  float soft=smoothstep(.09,.65,wide*uEdge);
+  o+=vec3(.15,1.,.40)*core*(.24+.28*uBloom);
+  o+=vec3(.035,.62,.15)*soft*uBloom*.30;
+ }
+ return o*uHas;
 }
 vec3 vision(vec2 p){
  vec2 size=vec2(uCell*.67,uCell);
@@ -276,7 +352,8 @@ void main(){
  vec2 p=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);
  vec2 frameUV=uMap.xy+(p/uRes)*uMap.zw;
  if(any(lessThan(frameUV,vec2(0.)))||any(greaterThan(frameUV,vec2(1.)))){gl_FragColor=vec4(0.,0.,0.,1.);return;}
- if(uVision>.5){gl_FragColor=vec4(vision(p),1.);return;}
+ if(uRaw>.5&&uHas>.5){gl_FragColor=vec4(texture2D(uVid,vm(p)).rgb,1.);return;}
+ if(uVision>.5){gl_FragColor=vec4(uDetail>2.5?hybrid(p):vision(p),1.);return;}
  vec2 cell=floor(p/uCell);vec2 cc=(cell+.5)*uCell;vec2 f=fract(p/uCell);
  float lum=uHas*(L(cc)*.5+L(cc+vec2(uCell*.3,0.))*.25+L(cc-vec2(uCell*.3,0.))*.25);
  float e=uHas*sob(cc,uCell*.6);
@@ -391,7 +468,7 @@ function ensureFeatures(w,h){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);return true;
 }
 function featurePass(cell,sx,sy){
- const cw=cell*.67,ch=cell,w=Math.ceil(W/cw),h=Math.ceil(H/ch);
+ const cw=cell*(S.render==="hybrid"?.70:.67),ch=cell,w=Math.ceil(W/cw),h=Math.ceil(H/ch);
  if(!featureOK||!ensureFeatures(w,h))return false;
  if(src!==featureSource||mirror!==featureMirror){featureReset=true;featureSource=src;featureMirror=mirror}
  const next=1-featureIndex;
@@ -402,7 +479,7 @@ function featurePass(cell,sx,sy){
  gl.uniform1i(F.uVid,0);gl.uniform1i(F.uPrev,2);
  gl.uniform2f(F.uRes,W,H);gl.uniform2f(F.uGrid,w,h);gl.uniform2f(F.uSize,cw,ch);
  gl.uniform4f(F.uMap,(1-sx)/2,(1-sy)/2,sx,sy);gl.uniform1f(F.uMirror,mirror?1:0);
- gl.uniform1f(F.uDetail,S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(F.uSmooth,S.smooth);gl.uniform1f(F.uReset,featureReset?1:0);
+ gl.uniform1f(F.uDetail,S.render==="hybrid"?3:S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(F.uSmooth,S.smooth);gl.uniform1f(F.uReset,featureReset?1:0);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);featureIndex=next;featureReset=false;
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(prog);
  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
@@ -413,7 +490,7 @@ if(gl){
  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
  const buf=quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
  al=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
- ['uVid','uAtlas','uRes','uMap','uCell','uTime','uEdge','uBright','uGlow','uMirror','uHas','uFeature','uGrid','uVision','uDepth','uBloom','uDetail'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
+ ['uVid','uAtlas','uRes','uMap','uCell','uTime','uEdge','uBright','uGlow','uMirror','uHas','uFeature','uGrid','uVision','uDepth','uBloom','uDetail','uBinary','uRaw'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
  const mk=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(w=>gl.texParameteri(gl.TEXTURE_2D,w,gl.CLAMP_TO_EDGE));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);return t};
  texV=mk();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0]));
  texA=mk();
@@ -463,6 +540,7 @@ async function startCam(){
 let W=0,H=0,dpr=1;
 function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=Math.round(innerWidth*dpr);H=Math.round(innerHeight*dpr);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}}
 addEventListener('resize',resize);resize();
+let rawHeld=false,rawRendered=false;
 const t0=performance.now();
 function frame(){
  requestAnimationFrame(frame);
@@ -472,19 +550,20 @@ function frame(){
  const ca=W/H,va=srcW/srcH;let sx=1,sy=1;
  if(S.fit==="contain"){if(va>ca)sy=va/ca;else sx=ca/va}else{if(va>ca)sx=ca/va;else sy=va/ca;}
  const cell=Math.max(5,S.cell*dpr);
- const vision=(S.render==="vision"||S.render==="detail"||S.render==="structure")&&!!src&&featurePass(cell,sx,sy);
+ const vision=(S.render==="vision"||S.render==="detail"||S.render==="structure"||S.render==="hybrid")&&!!src&&featurePass(cell,sx,sy);
  if(!vision)featureReset=true;
- gl.uniform1f(U.uDetail,S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(U.uVision,vision?1:0);gl.uniform1f(U.uDepth,S.depth);gl.uniform1f(U.uBloom,S.bloom);
+ gl.uniform1f(U.uDetail,S.render==="hybrid"?3:S.render==="structure"?2:S.render==="detail"?1:0);gl.uniform1f(U.uVision,vision?1:0);gl.uniform1f(U.uDepth,S.depth);gl.uniform1f(U.uBloom,S.bloom);
  gl.uniform2f(U.uRes,W,H);gl.uniform4f(U.uMap,(1-sx)/2,(1-sy)/2,sx,sy);
  gl.uniform1f(U.uCell,Math.max(5,S.cell*dpr));gl.uniform1f(U.uTime,((performance.now()-t0)/1000)%3600);
  gl.uniform1f(U.uEdge,S.edge);gl.uniform1f(U.uBright,S.bright);gl.uniform1f(U.uGlow,S.glow?1:0);
  gl.uniform1f(U.uMirror,mirror?1:0);gl.uniform1f(U.uHas,src?1:0);
+ rawRendered=rawHeld&&!rec&&!recStarting;gl.uniform1f(U.uRaw,rawRendered?1:0);gl.uniform1f(U.uBinary,S.chars==="binary"?1:0);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
 }
 requestAnimationFrame(frame);
 
 /* ---------- start / fallback ---------- */
-function showBar(){$('bar').hidden=false;$('bFlip').hidden=!live;$('bPick').hidden=live}
+function showBar(){$('bar').hidden=false;$('bRaw').hidden=false;$('bFlip').hidden=!live;$('bPick').hidden=live}
 $('bStart').onclick=async()=>{
  $('bStart').textContent='起動中…';
  try{await startCam();$('start').hidden=true;showBar()}
@@ -527,7 +606,7 @@ $('mPhoto').onclick=()=>setMode('photo');$('mVideo').onclick=()=>setMode('video'
 let last=null,rec=null,chunks=[],recT0=0,recTick=null,recStarting=false;
 const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())};
 $('shut').onclick=()=>{
- if(recStarting)return;
+ if(recStarting||rawHeld||rawRendered)return;
  if(mode==='photo'){
   cv.toBlob(b=>{if(!b){toast('撮影できませんでした');return}setLast(b,'photo','matrix-'+stamp()+'.jpg');showPreview()},'image/jpeg',.92);
   flash();
@@ -617,17 +696,34 @@ $('bSave').onclick=async()=>{
 
 /* ---------- sheets & settings ---------- */
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{b.closest('.sheet').hidden=true;const v=$('prevBox').querySelector('video');if(v)v.pause()});
-$('bSet').onclick=()=>{$('setSheet').hidden=!$('setSheet').hidden};
+function setHud(open){$('setSheet').hidden=!open;$('bSet').setAttribute('aria-expanded',String(open));if(!open){$('hudDetails').hidden=true;$('hudMore').setAttribute('aria-expanded','false');$('hudMore').textContent='詳細設定 ＋'}}
+ $('bSet').onclick=()=>setHud($('setSheet').hidden);
+ $('setSheet').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>setHud(false));
+ $('hudMore').onclick=()=>{const open=$('hudDetails').hidden;$('hudDetails').hidden=!open;$('hudMore').setAttribute('aria-expanded',String(open));$('hudMore').textContent=open?'詳細設定 −':'詳細設定 ＋'};
+ function raw(on){rawHeld=!!on&&!!src&&!rec&&!recStarting;$('bRaw').setAttribute('aria-pressed',String(rawHeld))}
+ $('bRaw').addEventListener('pointerdown',e=>{e.preventDefault();if(rec||recStarting){toast('録画中は原画比較できません');return}try{$('bRaw').setPointerCapture(e.pointerId)}catch(err){}raw(true)});
+ ['pointerup','pointercancel','lostpointercapture','blur'].forEach(n=>$('bRaw').addEventListener(n,()=>raw(false)));
+ $('bRaw').addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();raw(true)}});
+ $('bRaw').addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();raw(false)}});
+ window.addEventListener('blur',()=>raw(false));
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)raw(false)});
+
 const fmt={cell:v=>v+'px',edge:v=>(+v).toFixed(1),bright:v=>(+v).toFixed(1),depth:v=>(+v).toFixed(2),smooth:v=>(+v).toFixed(2),bloom:v=>(+v).toFixed(2)};
 const bind=[['sCell','oCell','cell'],['sEdge','oEdge','edge'],['sBright','oBright','bright'],['sDepth','oDepth','depth'],['sSmooth','oSmooth','smooth'],['sBloom','oBloom','bloom']];
-function syncUI(){bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cMic').checked=!!S.mic;$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sFit').value=S.fit;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom'}
-bind.forEach(([s,o,k])=>$(s).addEventListener('input',e=>{S[k]=+e.target.value;$(o).textContent=fmt[k](S[k]);$('sPreset').value='';store()}));
+function syncQuick(){
+ const k=$('qParam').value, row=bind.find(a=>a[2]===k);if(!row)return;
+ const orig=$(row[0]),q=$('qRange');q.min=orig.min;q.max=orig.max;q.step=orig.step;q.value=S[k];$('qValue').textContent=fmt[k](S[k]);
+}
+$('qParam').onchange=syncQuick;
+$('qRange').oninput=e=>{const k=$('qParam').value;S[k]=+e.target.value;const row=bind.find(a=>a[2]===k);$(row[0]).value=S[k];$(row[1]).textContent=fmt[k](S[k]);$('sPreset').value='';syncQuick();store()};
+function syncUI(){bind.forEach(([s,o,k])=>{$(s).value=S[k];$(o).textContent=fmt[k](S[k])});$('cMic').checked=!!S.mic;$('cGlow').checked=!!S.glow;$('sRender').value=S.render;$('sFit').value=S.fit;$('sChars').value=S.chars;$('sCustom').value=S.custom;$('customRow').hidden=S.chars!=='custom';syncQuick()}
+bind.forEach(([s,o,k])=>$(s).addEventListener('input',e=>{S[k]=+e.target.value;$(o).textContent=fmt[k](S[k]);$('sPreset').value='';syncQuick();store()}));
 $('cMic').onchange=e=>{S.mic=e.target.checked;store()};
 $('cGlow').onchange=e=>{S.glow=e.target.checked;store()};
 $('sPreset').onchange=e=>{
- const presets={architecture:{cell:4,edge:1.15,bright:1.1,depth:.24,smooth:.25,bloom:.20,fit:'contain'},distance:{cell:5,edge:1.45,bright:1.05,depth:.32,smooth:.32,bloom:.25},portrait:{cell:8,edge:1.35,bright:1.05,depth:.45,smooth:.65,bloom:.36},space:{cell:7,edge:.9,bright:.95,depth:.72,smooth:.45,bloom:.32},cinema:{cell:9,edge:1.0,bright:.82,depth:.92,smooth:.6,bloom:.62}};
+ const presets={hybrid:{cell:7,edge:1.35,bright:1.05,depth:.62,smooth:.32,bloom:.58},legacyGlow:{cell:12,edge:1.2,bright:.8,depth:.3,smooth:.2,bloom:.55},architecture:{cell:4,edge:1.15,bright:1.1,depth:.24,smooth:.25,bloom:.20,fit:'contain'},distance:{cell:5,edge:1.45,bright:1.05,depth:.32,smooth:.32,bloom:.25},portrait:{cell:8,edge:1.35,bright:1.05,depth:.45,smooth:.65,bloom:.36},space:{cell:7,edge:.9,bright:.95,depth:.72,smooth:.45,bloom:.32},cinema:{cell:9,edge:1.0,bright:.82,depth:.92,smooth:.6,bloom:.62}};
  const p=presets[e.target.value];if(!p)return;
- Object.assign(S,p,{render:e.target.value==='architecture'?'structure':e.target.value==='distance'||e.target.value==='portrait'?'detail':'vision',glow:true});featureReset=true;store();syncUI();
+ Object.assign(S,p,{render:e.target.value==='hybrid'?'hybrid':e.target.value==='legacyGlow'?'legacy':e.target.value==='architecture'?'structure':e.target.value==='distance'||e.target.value==='portrait'?'detail':'vision',glow:true});featureReset=true;store();syncUI();
 };
 $('sFit').onchange=e=>{S.fit=e.target.value;featureReset=true;store()};
 $('sRender').onchange=e=>{S.render=e.target.value;featureReset=true;store();if(S.render!=='legacy'&&!featureOK)toast('V2描画非対応：旧描画を使用します')};
